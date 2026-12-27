@@ -104,6 +104,86 @@ Forms.List = {
 		mid = { "...###", ".##aaa", "#haaaa", "#aabbb", "#abbbb", "#ab##b", "#ab#rb", "#abbb#", "#aa#b#", ".#aaaa", "#ss#sa", ".#..#." },
 		big = { "....####", "..##haaa", ".#haaaaa", "#haa####", "#aa#bbbb", "#a#bbbbb", "#a#b##bb", "#a#b#r#b", "#a#bbbb#", "#aa#bbb#", "#haa#b#b", "b#aaa###", "#bb#aaaa", ".##ssaas", ".#ss#ssa", "..#...#." },
 	},
+	{ -- Buzzbit
+		mid = { "#.....", ".#....", "..#.##", "..##aa", "..#haa", ".w#aea", "ww#aaa", "www#bb", ".ww#aa", "...#bb", "....#a", ".....#" },
+		big = { "b#......", ".b#.....", "..#.####", "...#haaa", "..#haaaa", "..#aweaa", ".w#aeeaa", "www#aaa#", "wwww#bbb", "wmww#bbb", "wwmw#aaa", ".www#bbb", "..ww#bbb", "....#saa", ".....#bb", "......##" },
+	},
+	{ -- Hootix
+		mid = { "#.....", "a#..##", "aa##aa", "#awwwa", "#wwewa", "#wwwab", "#awaab", "#aaaaa", "#sawaw", "#saawa", ".#sawa", "..bb##" },
+		big = { "#.......", "a#......", "ha#..###", "haa##aaa", "#haaaaaa", "#awwwwaa", "#wweewwa", "#wweewab", "#wwwwwab", "#sawwaad", "#saaaaaa", "#ssawaaw", "#sssawaa", ".#ssaaaw", "..#ssaaa", "..bbb###" },
+	},
+	{ -- Sunbyte
+		mid = { "b....b", ".b...b", "..b###", "..#aaa", ".#haaa", "b#aeaa", ".#aeaa", "b#baaa", ".#aa##", "..#saa", ".b.###", "b....b" },
+		big = { "b......b", "bb....bb", ".bb..#bb", "..b#####", "...#haaa", "..#haaaa", "..#aweaa", "bb#aeeaa", "bb#aaaaa", "..#bbaaa", "..#aa###", "..#saarr", "...#ssaa", "..b#####", "bb....bb", "b......b" },
+	},
+	{ -- Pyrabit
+		mid = { ".....#", ".....#", "....#h", "....#a", "...#ha", "...#bb", "..#bwe", "..#abb", ".#haaa", ".#####", "#hassa", "######" },
+		big = { ".......y", "......#y", "......#h", ".....#ha", ".....#aa", "....####", "....#abb", "...#abww", "...#bwwe", "..#habww", "..#haabb", ".#######", ".#haasaa", "#haaasaa", "#haaasss", "########" },
+	},
+	{ -- Walrusk
+		mid = { "...###", ".##haa", "#haaaa", "#aaaaa", "#aaeaa", "#aaabb", "#abbb#", "#bdbbb", "#bbwbb", ".#aw#a", "#ssw#s", "###w##" },
+		big = { "....####", "..##haaa", ".#haaaaa", ".#haaaaa", "#haaweaa", "#aaaeeaa", "#aaabbbb", "#aabbbb#", "#abdbdbb", "#abbbbbb", "#aabwwb#", "##aaww##", "#s#aww#a", "#ss#ww#a", "###sww#s", ".#######" },
+	},
+	{ -- Snobit
+		mid = { "...###", "...###", "...rrr", ".#####", "..#haa", "..#eaa", "..#aab", "..#rrr", "n.#aaa", ".n#aae", ".#aaaa", "..####" },
+		big = { "....####", "....####", "....####", "....rrrr", "..######", "...#haaa", "...#weaa", "...#eeab", "...#aabb", "...#aaaa", "n..#rrrr", ".nn#hrra", ".n#haaae", "..#aaaaa", "..#saaae", "...#####" },
+	},
+	{ -- Infernox
+		mid = { "w.....", "ww....", ".ww###", "..#aaa", ".#haaa", "a#a#aa", "##ayea", ".#aaaa", ".#saab", "..#bb#", "..#bby", "...###" },
+		big = { "w.......", "ww......", "www.....", ".www####", "..w#haaa", "...#aaaa", "aa#a##aa", ".a#aay#a", "..#aayya", "..#aaaaa", "...#abbb", "r..#bb#b", "rr.#bbbb", "ry.#dyyd", "rr..#byy", "..r..###" },
+	},
+	{ -- Wickle
+		mid = { ".....r", "....rb", "...rby", "...rby", ".....#", "...###", "..#haa", "..#aea", "..#aaa", "..#a##", "#.#saa", ".#####" },
+		big = { ".......r", "......rb", ".....rby", "....rbyy", "....rbyw", ".....rby", ".......#", "...#####", "..#hhaaa", "..#haaaa", "..#aweaa", "..#aeeaa", "..#haaa#", "#.#aaabb", "##.#saaa", ".#######" },
+	},
+	{ -- Ghostick
+		mid = { "...###", "..#haa", ".#haaa", ".#aeea", ".#aeea", "##abaa", "#aaa##", "##aabb", ".#aaaa", ".#aasa", "#ss#sa", "##.#.#" },
+		big = { "....####", "...#haaa", "..#haaaa", ".#haaaaa", ".#haweea", ".#aaweea", ".#aaeeea", "##bbaaaa", "#aaaaaa#", "#aaaaarr", "###aaarr", "..#aaaar", "..#aaaaa", ".#asaasa", "#ss#ss#s", "##..#..#" },
+	},
+	{ -- Dicey
+		mid = { ".#####", "#haaaa", "#abbaa", "#abbaa", "#aaaaa", "#aaeaa", "#aaeaa", "#aaaa#", "#abbaa", "#sbbss", ".#####", "..##.." },
+		big = { "..######", ".#hhhhhh", "#haaaaaa", "#abbbaaa", "#abbbaab", "#abbbaab", "#aaaaaaa", "#aaaweaa", "#aaaeeaa", "#aaaaaa#", "#abbbaaa", "#abbbaaa", "#sbbbsss", ".#######", "..#aa#..", ".##aa#.." },
+	},
+	{ -- Boomblip
+		mid = { ".....y", "....ry", ".....n", "....##", "..##aa", ".#haaa", "#hwwaa", "#awraa", "#aaaaa", "#aaaww", "#ssaa#", ".#####" },
+		big = { "......ry", ".....ryy", "......ry", ".......n", "......nn", ".....#kk", "...###kk", "..#hhaaa", ".#hhaaaa", "#haa#aaa", "#haww#aa", "#aawraaa", "#aaaaaaa", "#saawwww", ".#ssaaaa", "..######" },
+	},
+	{ -- Crocobyte
+		mid = { ".##...", "#we#..", "#wea##", "#aaaaa", "#haaaa", "#aaa#a", "#aaaaa", "#w#w#w", "#rrrrr", "#w#w#w", "#sbbbb", ".#####" },
+		big = { "..###...", ".#wwe#..", ".#wee###", ".#aaaaaa", "#haaaaaa", "#haaaa#a", "#aaaaaaa", "#aaaaaaa", "#w#w#w#w", "##r#r#r#", "#rrrrrrr", "#w#w#w#w", "#abbbbbb", ".#sbdbdb", "#a##bbbb", "##.#####" },
+	},
+	{ -- Toxibat
+		mid = { "...#..", "#..a#.", "a#.aa#", "aa#aaa", "aaahaa", "aaabea", "aabaaa", "#ab#ww", "#a##aa", ".#.#ba", "....#a", ".....#" },
+		big = { "....#...", "#...a#..", "a#..ab#.", "aa#.aab#", "aaa#haaa", "abaaaaaa", "abaabbea", "aabaabba", "aabaaaaa", "#aba#www", "#aab#w#r", ".#ab##aa", ".#a#.#bb", "..#..#ba", "......#a", ".......#" },
+	},
+	{ -- Staticky
+		mid = { "#.....", ".#....", "..#...", "######", "#a####", "#a#bbb", "#a#beb", "#a#bbb", "#a#bb#", "#s####", "######", ".##..." },
+		big = { "k#......", ".k#.....", "..k#....", "...k#...", "########", "#haaaaaa", "#a######", "#a#bbbbw", "#a#bwebb", "#a#beebb", "#a#rrbbb", "#a#bbb##", "#a######", "#yasasas", "########", ".##k#..." },
+	},
+	{ -- Twinklet
+		mid = { ".....#", "....#h", "....#a", "...#ha", "####aa", "#haaaa", ".#aaea", "..#aea", "..#baa", ".#aaa#", ".#s##.", ".##..." },
+		big = { ".......#", "......#h", "......#h", ".....#ha", ".....#aa", "######aa", "#hhaaaaa", "#shaaaaa", ".#saweaa", "..#aeeaa", "..#bbaaa", ".#aaaa##", ".#aaaaas", "#saas###", "#ss##...", "##......" },
+	},
+	{ -- Balloony
+		mid = { "...###", "..#abb", ".#aabb", "#haabb", "#haebb", "#aaebb", "#aaabb", ".#aab#", "..#abb", "...#..", "...#nn", "....nn" },
+		big = { "....####", "..##abbb", ".#haabbb", "#haaabbb", "#haaabbb", "#hawebbb", "#aaeebbb", "#aaaabbb", "#saaabb#", ".#saabbb", "..#sabbb", "...#####", "....#..n", "....#..#", "....nnnn", "....nynn" },
+	},
+	{ -- Unibit
+		mid = { ".....y", ".....y", "#...#y", "a#.#bb", "#a#bba", "#haaba", "#aaaaa", ".#eaaa", ".#aaaa", "..#aaa", "..#bb#", "...###" },
+		big = { ".......y", ".......y", "#.....#y", "a#....#y", "ab#.##bb", "#a##bbbm", "#haabbrm", "#haaabba", ".#aaaaba", ".#aweaaa", ".#aeeaaa", ".#raaaaa", "..#aaaaa", "..#abb#b", "..#sbbbb", "...#####" },
+	},
+	{ -- Astrobit
+		mid = { "...###", "..#haa", ".#a###", "#a#bbb", "#a#wbb", "#a#bbb", ".#a###", "#.#aaa", "a##ara", "#a#aaa", ".##saa", "..##.#" },
+		big = { "....####", "..##haaa", ".#ha####", "#ha#bbbb", "#a#bwbbb", "#a#bwwbb", "#a#bbbbb", "#sa#dddd", ".#sa####", "..##aaaa", ".#a#raay", "#aa#aaam", "#ss#ssss", ".##aa###", "..#ss#..", "..###..." },
+	},
+	{ -- Singulo
+		mid = { "...aaa", "..aa##", ".aa###", ".a####", "ha#w##", "ba#w##", "bbbbbb", "dbbbbb", ".a####", ".aa###", "..aa##", "...saa" },
+		big = { "h...####", "..##asss", ".#as####", ".#s#####", "#as#####", "#s##ww##", "#s##ww##", "#s##ww##", "bbs#####", "bbbbbbbb", ".dbbbbbb", "#ssddddd", "#as#####", ".#as####", "..##asss", "h...####" },
+	},
+	{ -- Cthulbyte
+		mid = { "...###", ".##haa", "#haaaa", "#haaaa", "#aaaaa", "#abeaa", "#aabaa", "#aaaaa", "a#a#a#", "#a#a#a", "a#.a#.", "#..#.." },
+		big = { "....####", "..##hhaa", ".#hhaaaa", "#hhasaaa", "#haaaasa", "#haaaaaa", "#abbaaaa", "#abwebaa", "#aabeeba", "#aaabbaa", ".#aaaaaa", "#a#aa#aa", "#aa#ab#a", ".#a#.#ab", "#b#.#a#.", ".#..##.." },
+	},
 } :: { Form }
 
 -- Worn on top of the head (full width, not mirrored).
@@ -114,6 +194,8 @@ Forms.SmallHats = {
 	{ ".####.", ".####.", ".rrrr.", "######" }, -- top hat
 	{ "ll..ll", ".llll.", "..ll.." }, -- sprout
 	{ ".mmmm.", "mmwwmm", "mmmmmm" }, -- cap
+	{ "rr..mm", "..##..", ".yyyy.", "yyyyyy" }, -- propeller cap
+	{ "..r.", ".rrr", "..r.", "yyyy" }, -- feather headband
 } :: { { string } }
 Forms.BigHats = {
 	{ "w........w", "wwkkkkkkww", ".wkkyykkw." }, -- viking helmet
@@ -122,11 +204,14 @@ Forms.BigHats = {
 	{ ".rr.", "rrrr", "ryyr", "ryyr" }, -- mohawk
 	{ "..r.....", "..rr.r..", ".ryyrrr.", ".ryyyyr." }, -- flame
 	{ "...nnnnnn...", "...nnnnnn...", "...rrrrrr...", "nnnnnnnnnnnn" }, -- cowboy hat
+	{ "....####....", "..########..", ".####ww####.", "yyyyyyyyyyyy" }, -- pirate hat
+	{ ".wwww.", "wwwwww", "wwwwww", ".wwww.", ".kkkk." }, -- chef hat
 } :: { { string } }
 Forms.Crowns = {
 	{ "y...yy...y", "yy.yyyy.yy", "yyyyyyyyyy", "yyryymyyry" }, -- royal crown
 	{ "y..........y", "yy........yy", ".yy..rr..yy.", ".yyyyrryyyy.", "..yyyyyyyy.." }, -- golden horns
 	{ "....mm....", "...mwmm...", "y..mmmm..y", "yy.ymmy.yy", ".yyyyyyyy." }, -- crystal crest
+	{ "....yy....", "y..yyyy..y", ".y.yyyy.y.", "..yyrryy..", "yyyyyyyyyy" }, -- sunburst
 } :: { { string } }
 
 -- Left wing; the right one is mirrored.
@@ -134,6 +219,7 @@ Forms.Wings = {
 	{ "ww.....", "www....", "wwwww..", ".wwwwww", "..wwwww", "wwwwwww", ".wwwwww", "...wwww", "....ww." }, -- feather
 	{ "#......", "b#.....", "bb##...", "bbbb##.", "bbbbbb#", "b#bb#bb", "#..b#.b", "...#..#" }, -- bat
 	{ "....m..", "m...mm.", "mm..mmm", ".mm.mmm", "..mmmmm", "mmmmmmm", ".mmmm.m", "..m...." }, -- crystal
+	{ "rrr....", "ryyrr..", "ryyyyr.", "rryyyyr", ".rrrrrr", "..rmmrr", ".rmmmr.", ".rrmr..", "..rr..." }, -- butterfly
 } :: { { string } }
 
 return Forms

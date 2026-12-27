@@ -162,7 +162,8 @@ Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
 Config.PERFECT_BONUS = 1.25
 Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
 Config.WINDUP_SECONDS = 0.3 -- arm swing before the Bit leaves the hand
-Config.SPECIES_CHANCE = { 0.5, 0.32, 0.18 } -- the three creatures in each zone, common first
+-- How often each creature in a zone appears, common first. Zones with fewer creatures share the rest.
+Config.SPECIES_CHANCE = { 34, 26, 18, 12, 7, 3 }
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
@@ -331,6 +332,86 @@ Forms.List = {
 		mid = { "...###", ".##aaa", "#haaaa", "#aabbb", "#abbbb", "#ab##b", "#ab#rb", "#abbb#", "#aa#b#", ".#aaaa", "#ss#sa", ".#..#." },
 		big = { "....####", "..##haaa", ".#haaaaa", "#haa####", "#aa#bbbb", "#a#bbbbb", "#a#b##bb", "#a#b#r#b", "#a#bbbb#", "#aa#bbb#", "#haa#b#b", "b#aaa###", "#bb#aaaa", ".##ssaas", ".#ss#ssa", "..#...#." },
 	},
+	{ -- Buzzbit
+		mid = { "#.....", ".#....", "..#.##", "..##aa", "..#haa", ".w#aea", "ww#aaa", "www#bb", ".ww#aa", "...#bb", "....#a", ".....#" },
+		big = { "b#......", ".b#.....", "..#.####", "...#haaa", "..#haaaa", "..#aweaa", ".w#aeeaa", "www#aaa#", "wwww#bbb", "wmww#bbb", "wwmw#aaa", ".www#bbb", "..ww#bbb", "....#saa", ".....#bb", "......##" },
+	},
+	{ -- Hootix
+		mid = { "#.....", "a#..##", "aa##aa", "#awwwa", "#wwewa", "#wwwab", "#awaab", "#aaaaa", "#sawaw", "#saawa", ".#sawa", "..bb##" },
+		big = { "#.......", "a#......", "ha#..###", "haa##aaa", "#haaaaaa", "#awwwwaa", "#wweewwa", "#wweewab", "#wwwwwab", "#sawwaad", "#saaaaaa", "#ssawaaw", "#sssawaa", ".#ssaaaw", "..#ssaaa", "..bbb###" },
+	},
+	{ -- Sunbyte
+		mid = { "b....b", ".b...b", "..b###", "..#aaa", ".#haaa", "b#aeaa", ".#aeaa", "b#baaa", ".#aa##", "..#saa", ".b.###", "b....b" },
+		big = { "b......b", "bb....bb", ".bb..#bb", "..b#####", "...#haaa", "..#haaaa", "..#aweaa", "bb#aeeaa", "bb#aaaaa", "..#bbaaa", "..#aa###", "..#saarr", "...#ssaa", "..b#####", "bb....bb", "b......b" },
+	},
+	{ -- Pyrabit
+		mid = { ".....#", ".....#", "....#h", "....#a", "...#ha", "...#bb", "..#bwe", "..#abb", ".#haaa", ".#####", "#hassa", "######" },
+		big = { ".......y", "......#y", "......#h", ".....#ha", ".....#aa", "....####", "....#abb", "...#abww", "...#bwwe", "..#habww", "..#haabb", ".#######", ".#haasaa", "#haaasaa", "#haaasss", "########" },
+	},
+	{ -- Walrusk
+		mid = { "...###", ".##haa", "#haaaa", "#aaaaa", "#aaeaa", "#aaabb", "#abbb#", "#bdbbb", "#bbwbb", ".#aw#a", "#ssw#s", "###w##" },
+		big = { "....####", "..##haaa", ".#haaaaa", ".#haaaaa", "#haaweaa", "#aaaeeaa", "#aaabbbb", "#aabbbb#", "#abdbdbb", "#abbbbbb", "#aabwwb#", "##aaww##", "#s#aww#a", "#ss#ww#a", "###sww#s", ".#######" },
+	},
+	{ -- Snobit
+		mid = { "...###", "...###", "...rrr", ".#####", "..#haa", "..#eaa", "..#aab", "..#rrr", "n.#aaa", ".n#aae", ".#aaaa", "..####" },
+		big = { "....####", "....####", "....####", "....rrrr", "..######", "...#haaa", "...#weaa", "...#eeab", "...#aabb", "...#aaaa", "n..#rrrr", ".nn#hrra", ".n#haaae", "..#aaaaa", "..#saaae", "...#####" },
+	},
+	{ -- Infernox
+		mid = { "w.....", "ww....", ".ww###", "..#aaa", ".#haaa", "a#a#aa", "##ayea", ".#aaaa", ".#saab", "..#bb#", "..#bby", "...###" },
+		big = { "w.......", "ww......", "www.....", ".www####", "..w#haaa", "...#aaaa", "aa#a##aa", ".a#aay#a", "..#aayya", "..#aaaaa", "...#abbb", "r..#bb#b", "rr.#bbbb", "ry.#dyyd", "rr..#byy", "..r..###" },
+	},
+	{ -- Wickle
+		mid = { ".....r", "....rb", "...rby", "...rby", ".....#", "...###", "..#haa", "..#aea", "..#aaa", "..#a##", "#.#saa", ".#####" },
+		big = { ".......r", "......rb", ".....rby", "....rbyy", "....rbyw", ".....rby", ".......#", "...#####", "..#hhaaa", "..#haaaa", "..#aweaa", "..#aeeaa", "..#haaa#", "#.#aaabb", "##.#saaa", ".#######" },
+	},
+	{ -- Ghostick
+		mid = { "...###", "..#haa", ".#haaa", ".#aeea", ".#aeea", "##abaa", "#aaa##", "##aabb", ".#aaaa", ".#aasa", "#ss#sa", "##.#.#" },
+		big = { "....####", "...#haaa", "..#haaaa", ".#haaaaa", ".#haweea", ".#aaweea", ".#aaeeea", "##bbaaaa", "#aaaaaa#", "#aaaaarr", "###aaarr", "..#aaaar", "..#aaaaa", ".#asaasa", "#ss#ss#s", "##..#..#" },
+	},
+	{ -- Dicey
+		mid = { ".#####", "#haaaa", "#abbaa", "#abbaa", "#aaaaa", "#aaeaa", "#aaeaa", "#aaaa#", "#abbaa", "#sbbss", ".#####", "..##.." },
+		big = { "..######", ".#hhhhhh", "#haaaaaa", "#abbbaaa", "#abbbaab", "#abbbaab", "#aaaaaaa", "#aaaweaa", "#aaaeeaa", "#aaaaaa#", "#abbbaaa", "#abbbaaa", "#sbbbsss", ".#######", "..#aa#..", ".##aa#.." },
+	},
+	{ -- Boomblip
+		mid = { ".....y", "....ry", ".....n", "....##", "..##aa", ".#haaa", "#hwwaa", "#awraa", "#aaaaa", "#aaaww", "#ssaa#", ".#####" },
+		big = { "......ry", ".....ryy", "......ry", ".......n", "......nn", ".....#kk", "...###kk", "..#hhaaa", ".#hhaaaa", "#haa#aaa", "#haww#aa", "#aawraaa", "#aaaaaaa", "#saawwww", ".#ssaaaa", "..######" },
+	},
+	{ -- Crocobyte
+		mid = { ".##...", "#we#..", "#wea##", "#aaaaa", "#haaaa", "#aaa#a", "#aaaaa", "#w#w#w", "#rrrrr", "#w#w#w", "#sbbbb", ".#####" },
+		big = { "..###...", ".#wwe#..", ".#wee###", ".#aaaaaa", "#haaaaaa", "#haaaa#a", "#aaaaaaa", "#aaaaaaa", "#w#w#w#w", "##r#r#r#", "#rrrrrrr", "#w#w#w#w", "#abbbbbb", ".#sbdbdb", "#a##bbbb", "##.#####" },
+	},
+	{ -- Toxibat
+		mid = { "...#..", "#..a#.", "a#.aa#", "aa#aaa", "aaahaa", "aaabea", "aabaaa", "#ab#ww", "#a##aa", ".#.#ba", "....#a", ".....#" },
+		big = { "....#...", "#...a#..", "a#..ab#.", "aa#.aab#", "aaa#haaa", "abaaaaaa", "abaabbea", "aabaabba", "aabaaaaa", "#aba#www", "#aab#w#r", ".#ab##aa", ".#a#.#bb", "..#..#ba", "......#a", ".......#" },
+	},
+	{ -- Staticky
+		mid = { "#.....", ".#....", "..#...", "######", "#a####", "#a#bbb", "#a#beb", "#a#bbb", "#a#bb#", "#s####", "######", ".##..." },
+		big = { "k#......", ".k#.....", "..k#....", "...k#...", "########", "#haaaaaa", "#a######", "#a#bbbbw", "#a#bwebb", "#a#beebb", "#a#rrbbb", "#a#bbb##", "#a######", "#yasasas", "########", ".##k#..." },
+	},
+	{ -- Twinklet
+		mid = { ".....#", "....#h", "....#a", "...#ha", "####aa", "#haaaa", ".#aaea", "..#aea", "..#baa", ".#aaa#", ".#s##.", ".##..." },
+		big = { ".......#", "......#h", "......#h", ".....#ha", ".....#aa", "######aa", "#hhaaaaa", "#shaaaaa", ".#saweaa", "..#aeeaa", "..#bbaaa", ".#aaaa##", ".#aaaaas", "#saas###", "#ss##...", "##......" },
+	},
+	{ -- Balloony
+		mid = { "...###", "..#abb", ".#aabb", "#haabb", "#haebb", "#aaebb", "#aaabb", ".#aab#", "..#abb", "...#..", "...#nn", "....nn" },
+		big = { "....####", "..##abbb", ".#haabbb", "#haaabbb", "#haaabbb", "#hawebbb", "#aaeebbb", "#aaaabbb", "#saaabb#", ".#saabbb", "..#sabbb", "...#####", "....#..n", "....#..#", "....nnnn", "....nynn" },
+	},
+	{ -- Unibit
+		mid = { ".....y", ".....y", "#...#y", "a#.#bb", "#a#bba", "#haaba", "#aaaaa", ".#eaaa", ".#aaaa", "..#aaa", "..#bb#", "...###" },
+		big = { ".......y", ".......y", "#.....#y", "a#....#y", "ab#.##bb", "#a##bbbm", "#haabbrm", "#haaabba", ".#aaaaba", ".#aweaaa", ".#aeeaaa", ".#raaaaa", "..#aaaaa", "..#abb#b", "..#sbbbb", "...#####" },
+	},
+	{ -- Astrobit
+		mid = { "...###", "..#haa", ".#a###", "#a#bbb", "#a#wbb", "#a#bbb", ".#a###", "#.#aaa", "a##ara", "#a#aaa", ".##saa", "..##.#" },
+		big = { "....####", "..##haaa", ".#ha####", "#ha#bbbb", "#a#bwbbb", "#a#bwwbb", "#a#bbbbb", "#sa#dddd", ".#sa####", "..##aaaa", ".#a#raay", "#aa#aaam", "#ss#ssss", ".##aa###", "..#ss#..", "..###..." },
+	},
+	{ -- Singulo
+		mid = { "...aaa", "..aa##", ".aa###", ".a####", "ha#w##", "ba#w##", "bbbbbb", "dbbbbb", ".a####", ".aa###", "..aa##", "...saa" },
+		big = { "h...####", "..##asss", ".#as####", ".#s#####", "#as#####", "#s##ww##", "#s##ww##", "#s##ww##", "bbs#####", "bbbbbbbb", ".dbbbbbb", "#ssddddd", "#as#####", ".#as####", "..##asss", "h...####" },
+	},
+	{ -- Cthulbyte
+		mid = { "...###", ".##haa", "#haaaa", "#haaaa", "#aaaaa", "#abeaa", "#aabaa", "#aaaaa", "a#a#a#", "#a#a#a", "a#.a#.", "#..#.." },
+		big = { "....####", "..##hhaa", ".#hhaaaa", "#hhasaaa", "#haaaasa", "#haaaaaa", "#abbaaaa", "#abwebaa", "#aabeeba", "#aaabbaa", ".#aaaaaa", "#a#aa#aa", "#aa#ab#a", ".#a#.#ab", "#b#.#a#.", ".#..##.." },
+	},
 } :: { Form }
 
 -- Worn on top of the head (full width, not mirrored).
@@ -341,6 +422,8 @@ Forms.SmallHats = {
 	{ ".####.", ".####.", ".rrrr.", "######" }, -- top hat
 	{ "ll..ll", ".llll.", "..ll.." }, -- sprout
 	{ ".mmmm.", "mmwwmm", "mmmmmm" }, -- cap
+	{ "rr..mm", "..##..", ".yyyy.", "yyyyyy" }, -- propeller cap
+	{ "..r.", ".rrr", "..r.", "yyyy" }, -- feather headband
 } :: { { string } }
 Forms.BigHats = {
 	{ "w........w", "wwkkkkkkww", ".wkkyykkw." }, -- viking helmet
@@ -349,11 +432,14 @@ Forms.BigHats = {
 	{ ".rr.", "rrrr", "ryyr", "ryyr" }, -- mohawk
 	{ "..r.....", "..rr.r..", ".ryyrrr.", ".ryyyyr." }, -- flame
 	{ "...nnnnnn...", "...nnnnnn...", "...rrrrrr...", "nnnnnnnnnnnn" }, -- cowboy hat
+	{ "....####....", "..########..", ".####ww####.", "yyyyyyyyyyyy" }, -- pirate hat
+	{ ".wwww.", "wwwwww", "wwwwww", ".wwww.", ".kkkk." }, -- chef hat
 } :: { { string } }
 Forms.Crowns = {
 	{ "y...yy...y", "yy.yyyy.yy", "yyyyyyyyyy", "yyryymyyry" }, -- royal crown
 	{ "y..........y", "yy........yy", ".yy..rr..yy.", ".yyyyrryyyy.", "..yyyyyyyy.." }, -- golden horns
 	{ "....mm....", "...mwmm...", "y..mmmm..y", "yy.ymmy.yy", ".yyyyyyyy." }, -- crystal crest
+	{ "....yy....", "y..yyyy..y", ".y.yyyy.y.", "..yyrryy..", "yyyyyyyyyy" }, -- sunburst
 } :: { { string } }
 
 -- Left wing; the right one is mirrored.
@@ -361,6 +447,7 @@ Forms.Wings = {
 	{ "ww.....", "www....", "wwwww..", ".wwwwww", "..wwwww", "wwwwwww", ".wwwwww", "...wwww", "....ww." }, -- feather
 	{ "#......", "b#.....", "bb##...", "bbbb##.", "bbbbbb#", "b#bb#bb", "#..b#.b", "...#..#" }, -- bat
 	{ "....m..", "m...mm.", "mm..mmm", ".mm.mmm", "..mmmmm", "mmmmmmm", ".mmmm.m", "..m...." }, -- crystal
+	{ "rrr....", "ryyrr..", "ryyyyr.", "rryyyyr", ".rrrrrr", "..rmmrr", ".rmmmr.", ".rrmr..", "..rr..." }, -- butterfly
 } :: { { string } }
 
 return Forms
@@ -549,20 +636,22 @@ function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: num
 			break
 		end
 	end
-	local choices = {}
+	local choices: { number } = {}
 	for id, sp in Sprites.List do
 		if sp.zone == zone then
 			table.insert(choices, id)
 		end
 	end
 	-- Creatures are listed from common to uncommon within a zone.
+	local total = 0
+	for i in choices do
+		total += Config.SPECIES_CHANCE[i]
+	end
 	local species = choices[1]
-	local which = rand()
-	for i, chance in Config.SPECIES_CHANCE do
-		if choices[i] then
-			species = choices[i]
-		end
-		which -= chance
+	local which = rand() * total
+	for i, id in choices do
+		species = id
+		which -= Config.SPECIES_CHANCE[i]
 		if which < 0 then
 			break
 		end
@@ -801,7 +890,7 @@ return PixelModel
         <Properties>
           <string name="Name">Sprites</string>
           <string name="Source"><![CDATA[--!strict
--- Original pixel creatures, three per zone. These are the 8x8 forms used at 1-Bit and 2-Bit;
+-- Original pixel creatures, five or six per zone. These are the 8x8 forms used at 1-Bit and 2-Bit;
 -- the bigger forms are in Forms.luau. Every tier of a creature has its own silhouette.
 -- .=empty  #=outline  a=main  b=second  w=light  e=eye
 local Forms = require("./Forms")
@@ -887,6 +976,66 @@ Sprites.List = {
 	}),
 	s("Reaperror", 8, 2.4, { 50, 45, 70 }, { 235, 235, 245 }, {
 		"..####..", ".#aaaa#.", "#abbbba#", "#aebbea#", "#abbbba#", "#a#bb#a#", ".#aaaa#.", "#.#..#.#",
+	}),
+	s("Buzzbit", 1, 3.2, { 255, 205, 50 }, { 75, 55, 60 }, {
+		"#......#", ".#....#.", "..####..", "w#aaaa#w", "w#eaae#w", "w#bbbb#w", ".#aaaa#.", "..####..",
+	}),
+	s("Hootix", 1, 4.2, { 150, 105, 70 }, { 255, 190, 60 }, {
+		"#......#", "a######a", "#weaaew#", "#wwbbww#", "#aaaaaa#", "#awwwwa#", ".#wwww#.", "..#bb#..",
+	}),
+	s("Sunbyte", 2, 3.2, { 255, 190, 40 }, { 255, 110, 40 }, {
+		"b..bb..b", ".b####b.", ".#aaaa#.", "b#eaae#b", ".#aaaa#.", ".#a##a#.", ".b####b.", "b..bb..b",
+	}),
+	s("Pyrabit", 2, 4.2, { 230, 190, 110 }, { 60, 180, 220 }, {
+		"...##...", "..#aa#..", "..#aa#..", ".#aaaa#.", ".#beeb#.", ".#aaaa#.", "#aaaaaa#", "########",
+	}),
+	s("Walrusk", 3, 3.2, { 140, 110, 120 }, { 230, 200, 190 }, {
+		"..####..", ".#aaaa#.", "#aaaaaa#", "#aeaaea#", "#bb##bb#", "#bwbbwb#", "#awaawa#", ".#w##w#.",
+	}),
+	s("Snobit", 3, 4.2, { 240, 248, 255 }, { 255, 140, 50 }, {
+		"..####..", ".######.", ".#aaaa#.", ".#eaae#.", ".#abba#.", "#aaaaaa#", "#aaaaaa#", ".######.",
+	}),
+	s("Infernox", 4, 3.2, { 190, 30, 40 }, { 255, 200, 70 }, {
+		"w......w", "ww####ww", ".#aaaa#.", "#aaaaaa#", "#eaaaae#", "#aaaaaa#", ".#bbbb#.", "..####..",
+	}),
+	s("Wickle", 4, 4.2, { 245, 235, 215 }, { 255, 150, 40 }, {
+		"...bb...", "..bbbb..", "..bwwb..", "...##...", "..#aa#..", "..#ee#..", "..#aa#..", ".######.",
+	}),
+	s("Ghostick", 5, 3.2, { 235, 235, 255 }, { 255, 90, 180 }, {
+		"..####..", ".#aaaa#.", "#aaaaaa#", "#eaaaae#", "#eaaaae#", "#aaaaaa#", "#aaaaaa#", "#.#aa#.#",
+	}),
+	s("Dicey", 5, 4.2, { 250, 250, 250 }, { 230, 50, 70 }, {
+		"########", "#baaaab#", "#aaaaaa#", "#aeaaea#", "#aaaaaa#", "#baaaab#", "########", ".##..##.",
+	}),
+	s("Boomblip", 5, 5.5, { 60, 65, 90 }, { 255, 160, 40 }, {
+		"...bb...", "..b..b..", "..####..", ".#aaaa#.", "#awaawa#", "#aaaaaa#", ".#aaaa#.", "..####..",
+	}),
+	s("Crocobyte", 6, 3.2, { 80, 150, 70 }, { 235, 230, 150 }, {
+		".##..##.", "#we##ew#", "#aaaaaa#", "#aaaaaa#", "#aaaaaa#", "#w#ww#w#", "#bbbbbb#", ".######.",
+	}),
+	s("Toxibat", 6, 4.2, { 120, 70, 170 }, { 150, 255, 70 }, {
+		"...##...", "#..aa..#", "a######a", "aaeaaeaa", "aaaaaaaa", "a#wwww#a", "#.#aa#.#", "...##...",
+	}),
+	s("Staticky", 6, 5.5, { 190, 90, 70 }, { 90, 255, 200 }, {
+		"#......#", ".#....#.", "########", "#wwwwww#", "#wewwew#", "#wwwwww#", "########", ".#....#.",
+	}),
+	s("Twinklet", 7, 3.2, { 255, 235, 120 }, { 255, 150, 200 }, {
+		"...##...", "..#aa#..", "###aa###", "#aaaaaa#", ".#eaae#.", ".#aaaa#.", "#aaaaaa#", "##.##.##",
+	}),
+	s("Balloony", 7, 4.2, { 240, 80, 90 }, { 255, 230, 120 }, {
+		"..####..", ".#abba#.", "#aabbaa#", "#aebbea#", ".#abba#.", "..#aa#..", "..#..#..", "..####..",
+	}),
+	s("Unibit", 7, 5.5, { 250, 245, 255 }, { 200, 120, 255 }, {
+		"...bb...", "...bb...", "#.#bb#.#", "a##aa##a", "#aaaaaa#", "#eaaaae#", ".#aaaa#.", "..#bb#..",
+	}),
+	s("Astrobit", 8, 3.2, { 235, 240, 250 }, { 60, 90, 180 }, {
+		"..####..", ".#aaaa#.", "#a####a#", "#abbbba#", "#abwwba#", "#a####a#", "##aaaa##", "#a####a#",
+	}),
+	s("Singulo", 8, 4.2, { 110, 50, 200 }, { 255, 170, 70 }, {
+		"..aaaa..", ".a####a.", "a######a", "a#w##w#a", "bbbbbbbb", "a######a", ".a####a.", "..aaaa..",
+	}),
+	s("Cthulbyte", 8, 5.5, { 60, 150, 120 }, { 200, 255, 120 }, {
+		"..####..", ".#aaaa#.", "#aaaaaa#", "#aaaaaa#", "#ebaabe#", "#aaaaaa#", "a#a##a#a", "#.#..#.#",
 	}),
 } :: { Species }
 
@@ -1009,6 +1158,12 @@ local function markOuter(rows: { string }): { string }
 	return out
 end
 
+-- Picks an accessory by creature. The first 24 creatures only use the original set,
+-- so adding accessories later never changes how they look.
+local function pick(list: { { string } }, original: number, n: number, id: number): { string }
+	return list[n % (if id <= 24 then original else #list) + 1]
+end
+
 local WING_SPACE = 5
 local cache: { [string]: { string } } = {}
 
@@ -1031,7 +1186,7 @@ function Sprites.art(id: number, tier: number): { string }
 		for i, r in rows do
 			rows[i] = pad .. r .. pad
 		end
-		local left = Forms.Wings[(id - 1) % #Forms.Wings + 1]
+		local left = pick(Forms.Wings, 3, id - 1, id)
 		local right = {}
 		for i, r in left do
 			right[i] = string.reverse(r)
@@ -1040,11 +1195,11 @@ function Sprites.art(id: number, tier: number): { string }
 		stamp(rows, right, #rows[1] - #left[1] + 1, 4, true)
 	end
 	if tier == 2 then
-		rows = wear(rows, Forms.SmallHats[(id - 1) % #Forms.SmallHats + 1])
+		rows = wear(rows, pick(Forms.SmallHats, 6, id - 1, id))
 	elseif tier == 4 then
-		rows = wear(rows, Forms.BigHats[(id * 5) % #Forms.BigHats + 1])
+		rows = wear(rows, pick(Forms.BigHats, 6, id * 5, id))
 	elseif tier >= 6 then
-		rows = markOuter(wear(rows, Forms.Crowns[(id - 1) // 3 % #Forms.Crowns + 1]))
+		rows = markOuter(wear(rows, pick(Forms.Crowns, 3, (id - 1) // 3, id)))
 	end
 	while not string.find(rows[1], "[^.]") do
 		table.remove(rows, 1)
@@ -2174,7 +2329,23 @@ local indexPanel = panel("PIXEL INDEX")
 local indexTier = 1
 local indexDraw = 0
 local indexInfo = label(indexPanel, UDim2.new(1, -30, 0, 26), UDim2.fromOffset(15, 446), "", 18, WHITE)
-local grid = frame(indexPanel, UDim2.fromOffset(630, 340), UDim2.fromOffset(15, 100), DARK)
+local indexOrder: { number } = {} -- creature ids sorted by zone
+for zone = 1, #Config.Zones do
+	for id, sp in Sprites.List do
+		if sp.zone == zone then
+			table.insert(indexOrder, id)
+		end
+	end
+end
+local grid = Instance.new("ScrollingFrame")
+grid.Size = UDim2.fromOffset(640, 340)
+grid.Position = UDim2.fromOffset(12, 100)
+grid.BackgroundTransparency = 1
+grid.BorderSizePixel = 0
+grid.ScrollBarThickness = 8
+grid.ScrollingDirection = Enum.ScrollingDirection.Y
+grid.CanvasSize = UDim2.fromOffset(0, math.ceil(#indexOrder / 8) * 113)
+grid.Parent = indexPanel
 local function drawIndex()
 	local st = state
 	if not st then
@@ -2184,8 +2355,9 @@ local function drawIndex()
 	local mine = indexDraw
 	grid:ClearAllChildren()
 	task.spawn(function()
-		for id, sp in Sprites.List do
-			local col, row = (id - 1) % 8, math.floor((id - 1) / 8)
+		for i, id in indexOrder do
+			local sp = Sprites.List[id]
+			local col, row = (i - 1) % 8, math.floor((i - 1) / 8)
 			local card = frame(grid, UDim2.fromOffset(74, 108), UDim2.fromOffset(col * 79, row * 113), PANEL)
 			local found = st.index[Logic.key(id, indexTier)] == true
 			local cells, columns, rows
@@ -2205,7 +2377,7 @@ local function drawIndex()
 			label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if found then sp.name else "???", 12, WHITE)
 			local count = st.inv[Logic.key(id, indexTier)] or 0
 			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 11, GREEN)
-			if id % 4 == 0 then -- spread the work so phones do not stutter
+			if i % 4 == 0 then -- spread the work so phones do not stutter
 				task.wait()
 				if indexDraw ~= mine then
 					return -- another tab was opened

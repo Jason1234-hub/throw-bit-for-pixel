@@ -18,7 +18,8 @@ Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
 Config.PERFECT_BONUS = 1.25
 Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
 Config.WINDUP_SECONDS = 0.3 -- arm swing before the Bit leaves the hand
-Config.SPECIES_CHANCE = { 0.5, 0.32, 0.18 } -- the three creatures in each zone, common first
+-- How often each creature in a zone appears, common first. Zones with fewer creatures share the rest.
+Config.SPECIES_CHANCE = { 34, 26, 18, 12, 7, 3 }
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.

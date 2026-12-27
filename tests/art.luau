@@ -1,7 +1,7 @@
 -- Every drawing is well formed and every tier of every creature has its own silhouette.
 local S = require("../src/shared/Sprites")
 local F = require("../src/shared/Forms")
-assert(#S.List == 24 and #F.List == #S.List)
+assert(#S.List == 44 and #F.List == #S.List)
 local per, shapes, total = {}, {}, 0
 for i, sp in S.List do
 	per[sp.zone] = (per[sp.zone] or 0) + 1
@@ -22,5 +22,5 @@ for i, sp in S.List do
 		for _, r in S.art(i, t) do assert(#r == w) end
 	end
 end
-for z = 1, 8 do assert(per[z] == 3) end
+for z = 1, 8 do assert(per[z] == (if z <= 4 then 5 else 6), "zone " .. z) end
 print("art tests passed: " .. total .. " different silhouettes")

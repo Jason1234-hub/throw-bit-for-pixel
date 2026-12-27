@@ -27,12 +27,16 @@ local n, seen = 200000, {}
 for i = 1, 7 do seen[i] = 0 end
 for _ = 1, n do local sp, t = Logic.roll(math.random, 3, 1, 1); assert(Sprites.List[sp].zone == 3); seen[t] += 1 end
 for i, o in Logic.odds(1) do assert(math.abs(seen[i] / n - o) < 0.006, "tier " .. i) end
--- species within a zone follow SPECIES_CHANCE, and every one can appear
-local species = {}
-for _ = 1, n do local sp = Logic.roll(math.random, 3, 1, 1); species[sp] = (species[sp] or 0) + 1 end
-local k = 0
-for id, sp in Sprites.List do if sp.zone == 3 then k += 1; assert(math.abs(species[id] / n - Config.SPECIES_CHANCE[k]) < 0.006, sp.name) end end
-assert(k == 3)
+-- species in every zone follow SPECIES_CHANCE, and every one can appear
+for zone = 1, #Config.Zones do
+	local ids, total, got, m = {}, 0, {}, 60000
+	for id, sp in Sprites.List do if sp.zone == zone then table.insert(ids, id); total += Config.SPECIES_CHANCE[#ids] end end
+	for _ = 1, m do local sp = Logic.roll(math.random, zone, 1, 1); got[sp] = (got[sp] or 0) + 1 end
+	for k, id in ids do
+		assert(math.abs(got[id] / m - Config.SPECIES_CHANCE[k] / total) < 0.01, Sprites.List[id].name)
+		assert(k == 1 or Sprites.List[id].mult > Sprites.List[ids[k - 1]].mult, "rarer should pay more")
+	end
+end
 -- distance
 assert(Logic.zoneAt(Logic.distance(10, 1)) == 1)
 assert(Logic.zoneAt(Logic.distance(1e30, 1)) == 8)

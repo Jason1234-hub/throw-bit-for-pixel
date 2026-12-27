@@ -229,7 +229,23 @@ local indexPanel = panel("PIXEL INDEX")
 local indexTier = 1
 local indexDraw = 0
 local indexInfo = label(indexPanel, UDim2.new(1, -30, 0, 26), UDim2.fromOffset(15, 446), "", 18, WHITE)
-local grid = frame(indexPanel, UDim2.fromOffset(630, 340), UDim2.fromOffset(15, 100), DARK)
+local indexOrder: { number } = {} -- creature ids sorted by zone
+for zone = 1, #Config.Zones do
+	for id, sp in Sprites.List do
+		if sp.zone == zone then
+			table.insert(indexOrder, id)
+		end
+	end
+end
+local grid = Instance.new("ScrollingFrame")
+grid.Size = UDim2.fromOffset(640, 340)
+grid.Position = UDim2.fromOffset(12, 100)
+grid.BackgroundTransparency = 1
+grid.BorderSizePixel = 0
+grid.ScrollBarThickness = 8
+grid.ScrollingDirection = Enum.ScrollingDirection.Y
+grid.CanvasSize = UDim2.fromOffset(0, math.ceil(#indexOrder / 8) * 113)
+grid.Parent = indexPanel
 local function drawIndex()
 	local st = state
 	if not st then
@@ -239,8 +255,9 @@ local function drawIndex()
 	local mine = indexDraw
 	grid:ClearAllChildren()
 	task.spawn(function()
-		for id, sp in Sprites.List do
-			local col, row = (id - 1) % 8, math.floor((id - 1) / 8)
+		for i, id in indexOrder do
+			local sp = Sprites.List[id]
+			local col, row = (i - 1) % 8, math.floor((i - 1) / 8)
 			local card = frame(grid, UDim2.fromOffset(74, 108), UDim2.fromOffset(col * 79, row * 113), PANEL)
 			local found = st.index[Logic.key(id, indexTier)] == true
 			local cells, columns, rows
@@ -260,7 +277,7 @@ local function drawIndex()
 			label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if found then sp.name else "???", 12, WHITE)
 			local count = st.inv[Logic.key(id, indexTier)] or 0
 			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 11, GREEN)
-			if id % 4 == 0 then -- spread the work so phones do not stutter
+			if i % 4 == 0 then -- spread the work so phones do not stutter
 				task.wait()
 				if indexDraw ~= mine then
 					return -- another tab was opened

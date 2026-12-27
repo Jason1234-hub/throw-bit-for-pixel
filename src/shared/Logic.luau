@@ -128,20 +128,22 @@ function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: num
 			break
 		end
 	end
-	local choices = {}
+	local choices: { number } = {}
 	for id, sp in Sprites.List do
 		if sp.zone == zone then
 			table.insert(choices, id)
 		end
 	end
 	-- Creatures are listed from common to uncommon within a zone.
+	local total = 0
+	for i in choices do
+		total += Config.SPECIES_CHANCE[i]
+	end
 	local species = choices[1]
-	local which = rand()
-	for i, chance in Config.SPECIES_CHANCE do
-		if choices[i] then
-			species = choices[i]
-		end
-		which -= chance
+	local which = rand() * total
+	for i, id in choices do
+		species = id
+		which -= Config.SPECIES_CHANCE[i]
 		if which < 0 then
 			break
 		end

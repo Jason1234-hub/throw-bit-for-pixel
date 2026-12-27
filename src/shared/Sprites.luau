@@ -1,5 +1,5 @@
 --!strict
--- Original pixel creatures, three per zone. These are the 8x8 forms used at 1-Bit and 2-Bit;
+-- Original pixel creatures, five or six per zone. These are the 8x8 forms used at 1-Bit and 2-Bit;
 -- the bigger forms are in Forms.luau. Every tier of a creature has its own silhouette.
 -- .=empty  #=outline  a=main  b=second  w=light  e=eye
 local Forms = require("./Forms")
@@ -85,6 +85,66 @@ Sprites.List = {
 	}),
 	s("Reaperror", 8, 2.4, { 50, 45, 70 }, { 235, 235, 245 }, {
 		"..####..", ".#aaaa#.", "#abbbba#", "#aebbea#", "#abbbba#", "#a#bb#a#", ".#aaaa#.", "#.#..#.#",
+	}),
+	s("Buzzbit", 1, 3.2, { 255, 205, 50 }, { 75, 55, 60 }, {
+		"#......#", ".#....#.", "..####..", "w#aaaa#w", "w#eaae#w", "w#bbbb#w", ".#aaaa#.", "..####..",
+	}),
+	s("Hootix", 1, 4.2, { 150, 105, 70 }, { 255, 190, 60 }, {
+		"#......#", "a######a", "#weaaew#", "#wwbbww#", "#aaaaaa#", "#awwwwa#", ".#wwww#.", "..#bb#..",
+	}),
+	s("Sunbyte", 2, 3.2, { 255, 190, 40 }, { 255, 110, 40 }, {
+		"b..bb..b", ".b####b.", ".#aaaa#.", "b#eaae#b", ".#aaaa#.", ".#a##a#.", ".b####b.", "b..bb..b",
+	}),
+	s("Pyrabit", 2, 4.2, { 230, 190, 110 }, { 60, 180, 220 }, {
+		"...##...", "..#aa#..", "..#aa#..", ".#aaaa#.", ".#beeb#.", ".#aaaa#.", "#aaaaaa#", "########",
+	}),
+	s("Walrusk", 3, 3.2, { 140, 110, 120 }, { 230, 200, 190 }, {
+		"..####..", ".#aaaa#.", "#aaaaaa#", "#aeaaea#", "#bb##bb#", "#bwbbwb#", "#awaawa#", ".#w##w#.",
+	}),
+	s("Snobit", 3, 4.2, { 240, 248, 255 }, { 255, 140, 50 }, {
+		"..####..", ".######.", ".#aaaa#.", ".#eaae#.", ".#abba#.", "#aaaaaa#", "#aaaaaa#", ".######.",
+	}),
+	s("Infernox", 4, 3.2, { 190, 30, 40 }, { 255, 200, 70 }, {
+		"w......w", "ww####ww", ".#aaaa#.", "#aaaaaa#", "#eaaaae#", "#aaaaaa#", ".#bbbb#.", "..####..",
+	}),
+	s("Wickle", 4, 4.2, { 245, 235, 215 }, { 255, 150, 40 }, {
+		"...bb...", "..bbbb..", "..bwwb..", "...##...", "..#aa#..", "..#ee#..", "..#aa#..", ".######.",
+	}),
+	s("Ghostick", 5, 3.2, { 235, 235, 255 }, { 255, 90, 180 }, {
+		"..####..", ".#aaaa#.", "#aaaaaa#", "#eaaaae#", "#eaaaae#", "#aaaaaa#", "#aaaaaa#", "#.#aa#.#",
+	}),
+	s("Dicey", 5, 4.2, { 250, 250, 250 }, { 230, 50, 70 }, {
+		"########", "#baaaab#", "#aaaaaa#", "#aeaaea#", "#aaaaaa#", "#baaaab#", "########", ".##..##.",
+	}),
+	s("Boomblip", 5, 5.5, { 60, 65, 90 }, { 255, 160, 40 }, {
+		"...bb...", "..b..b..", "..####..", ".#aaaa#.", "#awaawa#", "#aaaaaa#", ".#aaaa#.", "..####..",
+	}),
+	s("Crocobyte", 6, 3.2, { 80, 150, 70 }, { 235, 230, 150 }, {
+		".##..##.", "#we##ew#", "#aaaaaa#", "#aaaaaa#", "#aaaaaa#", "#w#ww#w#", "#bbbbbb#", ".######.",
+	}),
+	s("Toxibat", 6, 4.2, { 120, 70, 170 }, { 150, 255, 70 }, {
+		"...##...", "#..aa..#", "a######a", "aaeaaeaa", "aaaaaaaa", "a#wwww#a", "#.#aa#.#", "...##...",
+	}),
+	s("Staticky", 6, 5.5, { 190, 90, 70 }, { 90, 255, 200 }, {
+		"#......#", ".#....#.", "########", "#wwwwww#", "#wewwew#", "#wwwwww#", "########", ".#....#.",
+	}),
+	s("Twinklet", 7, 3.2, { 255, 235, 120 }, { 255, 150, 200 }, {
+		"...##...", "..#aa#..", "###aa###", "#aaaaaa#", ".#eaae#.", ".#aaaa#.", "#aaaaaa#", "##.##.##",
+	}),
+	s("Balloony", 7, 4.2, { 240, 80, 90 }, { 255, 230, 120 }, {
+		"..####..", ".#abba#.", "#aabbaa#", "#aebbea#", ".#abba#.", "..#aa#..", "..#..#..", "..####..",
+	}),
+	s("Unibit", 7, 5.5, { 250, 245, 255 }, { 200, 120, 255 }, {
+		"...bb...", "...bb...", "#.#bb#.#", "a##aa##a", "#aaaaaa#", "#eaaaae#", ".#aaaa#.", "..#bb#..",
+	}),
+	s("Astrobit", 8, 3.2, { 235, 240, 250 }, { 60, 90, 180 }, {
+		"..####..", ".#aaaa#.", "#a####a#", "#abbbba#", "#abwwba#", "#a####a#", "##aaaa##", "#a####a#",
+	}),
+	s("Singulo", 8, 4.2, { 110, 50, 200 }, { 255, 170, 70 }, {
+		"..aaaa..", ".a####a.", "a######a", "a#w##w#a", "bbbbbbbb", "a######a", ".a####a.", "..aaaa..",
+	}),
+	s("Cthulbyte", 8, 5.5, { 60, 150, 120 }, { 200, 255, 120 }, {
+		"..####..", ".#aaaa#.", "#aaaaaa#", "#aaaaaa#", "#ebaabe#", "#aaaaaa#", "a#a##a#a", "#.#..#.#",
 	}),
 } :: { Species }
 
@@ -207,6 +267,12 @@ local function markOuter(rows: { string }): { string }
 	return out
 end
 
+-- Picks an accessory by creature. The first 24 creatures only use the original set,
+-- so adding accessories later never changes how they look.
+local function pick(list: { { string } }, original: number, n: number, id: number): { string }
+	return list[n % (if id <= 24 then original else #list) + 1]
+end
+
 local WING_SPACE = 5
 local cache: { [string]: { string } } = {}
 
@@ -229,7 +295,7 @@ function Sprites.art(id: number, tier: number): { string }
 		for i, r in rows do
 			rows[i] = pad .. r .. pad
 		end
-		local left = Forms.Wings[(id - 1) % #Forms.Wings + 1]
+		local left = pick(Forms.Wings, 3, id - 1, id)
 		local right = {}
 		for i, r in left do
 			right[i] = string.reverse(r)
@@ -238,11 +304,11 @@ function Sprites.art(id: number, tier: number): { string }
 		stamp(rows, right, #rows[1] - #left[1] + 1, 4, true)
 	end
 	if tier == 2 then
-		rows = wear(rows, Forms.SmallHats[(id - 1) % #Forms.SmallHats + 1])
+		rows = wear(rows, pick(Forms.SmallHats, 6, id - 1, id))
 	elseif tier == 4 then
-		rows = wear(rows, Forms.BigHats[(id * 5) % #Forms.BigHats + 1])
+		rows = wear(rows, pick(Forms.BigHats, 6, id * 5, id))
 	elseif tier >= 6 then
-		rows = markOuter(wear(rows, Forms.Crowns[(id - 1) // 3 % #Forms.Crowns + 1]))
+		rows = markOuter(wear(rows, pick(Forms.Crowns, 3, (id - 1) // 3, id)))
 	end
 	while not string.find(rows[1], "[^.]") do
 		table.remove(rows, 1)
