@@ -1,0 +1,26 @@
+{
+  "name": "Throw Bits For Pixels",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Remotes": {
+        "$className": "Folder",
+        "Throw": { "$className": "RemoteEvent" },
+        "Action": { "$className": "RemoteEvent" },
+        "State": { "$className": "RemoteEvent" },
+        "ThrowFx": { "$className": "RemoteEvent" },
+        "Notice": { "$className": "RemoteEvent" }
+      }
+    },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Players": { "$properties": { "MaxPlayers": 6 } },
+    "Lighting": {
+      "$properties": { "ClockTime": 14, "Brightness": 2.5, "Ambient": [0.55, 0.55, 0.65], "GlobalShadows": true }
+    }
+  }
+}

@@ -1,0 +1,330 @@
+--!strict
+-- The server decides everything: distance, rolls, money, purchases.
+local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Layout = require(Shared.Layout)
+local Logic = require(Shared.Logic)
+local PixelModel = require(Shared.PixelModel)
+local Sprites = require(Shared.Sprites)
+local World = require(script.Parent.World)
+local Remotes = ReplicatedStorage.Remotes
+
+type Session = {
+	state: Logic.State,
+	plot: number,
+	canSave: boolean,
+	busyUntil: number,
+	lastAction: number,
+	penKeys: { string },
+	passes: { [number]: boolean },
+}
+local sessions: { [Player]: Session } = {}
+local plotUsed: { [number]: boolean } = {}
+local rng = Random.new()
+
+World.build()
+
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore("BitsForPixels_v1")
+	end)
+	if ok then
+		store = result
+	else
+		warn("Saving is off (publish the game and enable Studio API access):", result)
+	end
+end
+
+-- Returns data, succeeded. A failed load must never overwrite a real save.
+local function load(player: Player): (any, boolean)
+	local ds = store
+	if not ds then
+		return nil, false
+	end
+	for attempt = 1, 3 do
+		local ok, result = pcall(function()
+			return ds:GetAsync("p" .. player.UserId)
+		end)
+		if ok then
+			return result, true
+		end
+		warn("Load failed:", result)
+		task.wait(attempt)
+	end
+	return nil, false
+end
+
+local function save(player: Player, s: Session)
+	local ds = store
+	if not ds or not s.canSave then
+		return
+	end
+	s.state.lastSeen = os.time()
+	local ok, err = pcall(function()
+		ds:SetAsync("p" .. player.UserId, s.state, { player.UserId })
+	end)
+	if not ok then
+		warn("Save failed:", err)
+	end
+end
+
+local function multiplier(s: Session, passId: number): number
+	return if passId ~= 0 and s.passes[passId] then 2 else 1
+end
+
+local function income(s: Session): number
+	return Logic.income(s.state) * multiplier(s, Config.PASS_2X_CASH)
+end
+
+local function send(player: Player, s: Session)
+	Remotes.State:FireClient(player, s.state, income(s), s.plot)
+end
+
+-- Rebuilds only the pen slots whose pixel changed.
+local function drawPen(s: Session)
+	local folder = World.pen(s.plot)
+	local pen = Logic.pen(s.state)
+	for slot = 1, Config.MAX_SLOTS do
+		local entry = pen[slot]
+		local key = if entry then entry.key else ""
+		if s.penKeys[slot] ~= key then
+			s.penKeys[slot] = key
+			local old = folder:FindFirstChild("Slot" .. slot)
+			if old then
+				old:Destroy()
+			end
+			if entry then
+				local model = PixelModel.build(entry.species, entry.tier, Layout.slotCFrame(s.plot, slot), 0.85, true)
+				local tier = Config.Tiers[entry.tier]
+				PixelModel.label(
+					model, model:FindFirstChildWhichIsA("BasePart") :: BasePart,
+					tier.name .. " " .. Sprites.List[entry.species].name,
+					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color), 2.6
+				)
+				model.Name = "Slot" .. slot
+				model.Parent = folder
+			end
+		end
+	end
+end
+
+local function distanceTo(player: Player, at: Vector3): number
+	local character = player.Character
+	local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+	if rootPart and rootPart:IsA("BasePart") then
+		local offset = rootPart.Position - at
+		return Vector3.new(offset.X, 0, offset.Z).Magnitude
+	end
+	return math.huge
+end
+
+local function toPlot(player: Player, character: Model)
+	local s = sessions[player]
+	if s then
+		task.wait() -- let Roblox finish its own spawn placement first
+		if character.Parent then
+			character:PivotTo(Layout.spawnCFrame(s.plot))
+		end
+	end
+end
+
+local function join(player: Player)
+	if sessions[player] then
+		return
+	end
+	local plot: number? = nil
+	for i = 1, Layout.PLOTS do
+		if not plotUsed[i] then
+			plot = i
+			break
+		end
+	end
+	if not plot then
+		player:Kick("This server is full, please rejoin!")
+		return
+	end
+	plotUsed[plot] = true
+	local raw, loaded = load(player)
+	if not player.Parent then -- left while loading
+		plotUsed[plot] = nil
+		return
+	end
+	local s: Session = {
+		state = Logic.sanitize(raw), plot = plot, canSave = loaded, busyUntil = 0,
+		lastAction = 0, penKeys = {}, passes = {},
+	}
+	sessions[player] = s
+	World.setOwner(plot, player.DisplayName)
+
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	for _, name in { "Cash", "Power" } do
+		local v = Instance.new("StringValue")
+		v.Name = name
+		v.Parent = stats
+	end
+	stats.Parent = player
+
+	drawPen(s)
+	player.CharacterAdded:Connect(function(character)
+		toPlot(player, character)
+	end)
+	if player.Character then
+		task.spawn(toPlot, player, player.Character)
+	end
+	for _, passId in { Config.PASS_2X_CASH, Config.PASS_2X_POWER } do
+		if passId ~= 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+			end)
+			s.passes[passId] = ok and owns
+		end
+	end
+	local offline = Logic.offlineCash(s.state, os.time()) * multiplier(s, Config.PASS_2X_CASH)
+	s.state.lastSeen = os.time()
+	if offline > 0 then
+		s.state.cash += offline
+		Remotes.Notice:FireClient(player, "Your pixels earned $" .. Logic.short(offline) .. " while you were away!")
+	end
+	if store and not loaded then
+		Remotes.Notice:FireClient(player, "Could not load your save. Progress this session will not be saved.")
+	end
+	send(player, s)
+end
+
+local function leave(player: Player)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	sessions[player] = nil
+	World.pen(s.plot):ClearAllChildren()
+	World.setOwner(s.plot, nil)
+	plotUsed[s.plot] = nil
+	save(player, s)
+end
+
+Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown)
+	local s = sessions[player]
+	if not s or type(accuracy) ~= "number" or accuracy ~= accuracy or os.clock() < s.busyUntil then
+		return
+	end
+	if distanceTo(player, Layout.throwOrigin(s.plot)) > 45 then
+		Remotes.Notice:FireClient(player, "Go back to your own rack to throw!", "error")
+		return
+	end
+	local st = s.state
+	local acc = math.clamp(accuracy, 0, 1)
+	local studs = Logic.distance(st.power, acc)
+	local zone = Logic.zoneAt(studs)
+	local flight = Logic.flightTime(studs)
+	local species, tier = Logic.roll(function()
+		return rng:NextNumber()
+	end, zone, Config.Bits[st.bit].luck, if st.throws == 0 then Config.FIRST_THROW_TIER else 1)
+	local reveal = Logic.revealTime(tier)
+	s.busyUntil = os.clock() + flight + reveal - 0.3 -- small allowance for lag
+	local isNew = Logic.add(st, species, tier)
+	st.throws += 1
+	Remotes.ThrowFx:FireAllClients(player, {
+		plot = s.plot, bit = st.bit, studs = studs, sideways = rng:NextNumber(-10, 10), flight = flight,
+		species = species, tier = tier, isNew = isNew, perfect = acc >= Config.PERFECT, zone = zone,
+	})
+	task.delay(flight + reveal - 0.4, function() -- update the pen once the reveal has happened
+		if sessions[player] ~= s then
+			return
+		end
+		drawPen(s)
+		send(player, s)
+		if tier >= 6 then
+			Remotes.Notice:FireAllClients(player.DisplayName .. " found a " .. Config.Tiers[tier].name .. " " .. Sprites.List[species].name .. "!!", "rare")
+		end
+	end)
+end)
+
+Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
+	local s = sessions[player]
+	if not s or type(kind) ~= "string" or os.clock() - s.lastAction < 0.1 then
+		return
+	end
+	s.lastAction = os.clock()
+	if kind == "sell" then
+		local value, count = Logic.sellExtras(s.state)
+		Remotes.Notice:FireClient(player, if count > 0 then "Sold " .. count .. " pixels for $" .. Logic.short(value) else "No spare pixels to sell", if count > 0 then "sell" else "error")
+	elseif kind == "home" then
+		if player.Character then
+			player.Character:PivotTo(Layout.spawnCFrame(s.plot))
+		end
+	elseif kind == "bit" or kind == "trainer" or kind == "slots" then
+		if not Logic.buy(s.state, kind) then
+			Remotes.Notice:FireClient(player, "Not enough cash!", "error")
+		else
+			Remotes.Notice:FireClient(player, "UPGRADED!", "buy")
+			if kind == "slots" then
+				drawPen(s)
+			end
+		end
+	end
+	send(player, s)
+end)
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
+	local s = sessions[player]
+	if bought and s then
+		s.passes[passId] = true
+		send(player, s)
+	end
+end)
+
+Players.PlayerAdded:Connect(join)
+Players.PlayerRemoving:Connect(leave)
+for _, player in Players:GetPlayers() do
+	task.spawn(join, player)
+end
+
+task.spawn(function() -- income and training, once a second
+	while true do
+		local dt = task.wait(1)
+		for player, s in sessions do
+			s.state.cash += income(s) * dt
+			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
+				s.state.power += Config.Trainers[s.state.trainer].gain * dt * multiplier(s, Config.PASS_2X_POWER)
+			end
+			local stats = player:FindFirstChild("leaderstats")
+			if stats then
+				(stats:FindFirstChild("Cash") :: StringValue).Value = Logic.short(math.floor(s.state.cash));
+				(stats:FindFirstChild("Power") :: StringValue).Value = Logic.short(math.floor(s.state.power))
+			end
+			send(player, s)
+		end
+	end
+end)
+
+task.spawn(function() -- autosave
+	while true do
+		task.wait(90)
+		for player, s in table.clone(sessions) do
+			task.spawn(save, player, s)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	local pending = 0
+	for player, s in table.clone(sessions) do
+		pending += 1
+		task.spawn(function()
+			save(player, s)
+			pending -= 1
+		end)
+	end
+	local deadline = os.clock() + 25
+	while pending > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
+end)

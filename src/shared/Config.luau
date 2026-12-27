@@ -1,0 +1,75 @@
+--!strict
+-- Every balance number lives here. Change values, press Play, done.
+local Config = {}
+
+export type Zone = { name: string, ground: { number }, accent: { number }, base: number }
+export type Tier = { name: string, weight: number, mult: number, color: { number } }
+export type Bit = { name: string, cost: number, luck: number, color: { number } }
+export type Trainer = { name: string, cost: number, gain: number }
+
+Config.ZONE_LENGTH = 100 -- studs
+Config.START_POWER = 10
+Config.START_SLOTS = 4
+Config.MAX_SLOTS = 12
+Config.SELL_SECONDS = 30 -- selling pays this many seconds of the pixel's income
+Config.OFFLINE_RATE = 0.5
+Config.OFFLINE_MAX_SECONDS = 8 * 3600
+Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
+Config.PERFECT_BONUS = 1.25
+Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
+Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
+
+-- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
+Config.PASS_2X_CASH = 0
+Config.PASS_2X_POWER = 0
+
+-- Each zone needs about 10x the Throw Power of the previous one.
+Config.Zones = {
+	{ name = "Grass Grid", ground = { 106, 190, 48 }, accent = { 55, 148, 110 }, base = 1 },
+	{ name = "Sandy Sectors", ground = { 238, 195, 154 }, accent = { 217, 160, 102 }, base = 6 },
+	{ name = "Frozen Cache", ground = { 203, 219, 252 }, accent = { 99, 155, 255 }, base = 36 },
+	{ name = "Lava Kernel", ground = { 90, 45, 50 }, accent = { 255, 106, 38 }, base = 216 },
+	{ name = "Neon Arcade", ground = { 45, 35, 90 }, accent = { 255, 70, 200 }, base = 1300 },
+	{ name = "Glitch Swamp", ground = { 50, 70, 45 }, accent = { 120, 255, 80 }, base = 7800 },
+	{ name = "Cloud Server", ground = { 235, 245, 255 }, accent = { 120, 200, 255 }, base = 47000 },
+	{ name = "Void Buffer", ground = { 18, 14, 32 }, accent = { 150, 80, 255 }, base = 280000 },
+} :: { Zone }
+
+-- Rarity IS bit depth: rarer pixels literally have better graphics.
+Config.Tiers = {
+	{ name = "1-Bit", weight = 600, mult = 1, color = { 235, 235, 235 } },
+	{ name = "2-Bit", weight = 250, mult = 2.5, color = { 139, 172, 15 } },
+	{ name = "4-Bit", weight = 100, mult = 6, color = { 85, 160, 255 } },
+	{ name = "8-Bit", weight = 38, mult = 18, color = { 190, 95, 255 } },
+	{ name = "16-Bit", weight = 10, mult = 60, color = { 255, 175, 40 } },
+	{ name = "32-Bit", weight = 1.8, mult = 250, color = { 255, 70, 90 } },
+	{ name = "64-Bit", weight = 0.2, mult = 1500, color = { 80, 255, 230 } },
+} :: { Tier }
+
+Config.Bits = {
+	{ name = "Dusty Bit", cost = 0, luck = 1, color = { 160, 160, 160 } },
+	{ name = "Copper Bit", cost = 150, luck = 1.12, color = { 205, 120, 60 } },
+	{ name = "Silver Bit", cost = 3000, luck = 1.24, color = { 210, 220, 230 } },
+	{ name = "Gold Bit", cost = 60000, luck = 1.38, color = { 255, 205, 40 } },
+	{ name = "Ruby Bit", cost = 1.2e6, luck = 1.52, color = { 255, 50, 80 } },
+	{ name = "Neon Bit", cost = 2.4e7, luck = 1.68, color = { 60, 255, 150 } },
+	{ name = "Quantum Bit", cost = 4.8e8, luck = 1.84, color = { 90, 120, 255 } },
+	{ name = "Infinity Bit", cost = 1e10, luck = 2, color = { 255, 90, 255 } },
+} :: { Bit }
+
+Config.Trainers = {
+	{ name = "Rusty Fan", cost = 0, gain = 1 },
+	{ name = "Desk Fan", cost = 60, gain = 4 },
+	{ name = "Heat Sink", cost = 1500, gain = 14 },
+	{ name = "Water Loop", cost = 30000, gain = 45 },
+	{ name = "Turbo Core", cost = 6e5, gain = 140 },
+	{ name = "Plasma Core", cost = 1.2e7, gain = 450 },
+	{ name = "Fusion Core", cost = 2.4e8, gain = 1500 },
+	{ name = "Singularity", cost = 5e9, gain = 5000 },
+} :: { Trainer }
+
+function Config.slotCost(currentSlots: number): number
+	return 100 * 8 ^ (currentSlots - Config.START_SLOTS)
+end
+
+return Config

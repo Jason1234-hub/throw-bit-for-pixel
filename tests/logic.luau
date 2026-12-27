@@ -1,0 +1,53 @@
+local Config = require("../src/shared/Config")
+local Sprites = require("../src/shared/Sprites")
+local Logic = require("../src/shared/Logic")
+-- sprites
+for i, sp in Sprites.List do
+	assert(sp.zone == math.ceil(i / 2), sp.name)
+	assert(#sp.rows == 8, sp.name)
+	for _, r in sp.rows do assert(#r == 8 and not r:find("[^%.#abwe]"), sp.name .. " " .. r) end
+	for t = 1, #Config.Tiers do
+		local w = 0
+		for _, c in Sprites.cells(i, t, true) do w += c.width end
+		assert(w == #Sprites.cells(i, t, false))
+	end
+end
+-- odds sum to one, luck helps
+for _, b in Config.Bits do
+	local s = 0
+	for _, o in Logic.odds(b.luck) do s += o end
+	assert(math.abs(s - 1) < 1e-9)
+end
+-- rolls match the displayed odds
+local n, seen = 200000, {}
+for i = 1, 7 do seen[i] = 0 end
+for _ = 1, n do local sp, t = Logic.roll(math.random, 3, 1, 1); assert(Sprites.List[sp].zone == 3); seen[t] += 1 end
+for i, o in Logic.odds(1) do assert(math.abs(seen[i] / n - o) < 0.006, "tier " .. i) end
+-- distance
+assert(Logic.zoneAt(Logic.distance(10, 1)) == 1)
+assert(Logic.zoneAt(Logic.distance(1e30, 1)) == 8)
+assert(Logic.distance(100, 1) > Logic.distance(100, 0.5))
+-- pen, selling
+local st = Logic.newState()
+for _ = 1, 6 do Logic.add(st, 1, 1) end
+assert(not Logic.add(st, 1, 1)); assert(Logic.add(st, 2, 3))
+assert(#Logic.pen(st) == 4)
+local before = Logic.income(st)
+local v, c = Logic.sellExtras(st)
+assert(c == 4 and v == 4 * 30, c .. " " .. v); assert(Logic.income(st) == before and st.cash == v)
+-- buying
+assert(not Logic.buy(st, "nonsense")); assert(not Logic.buy(st, "bit"))
+st.cash = 150; assert(Logic.buy(st, "bit") and st.bit == 2 and st.cash == 0)
+st.bit = #Config.Bits; st.cash = 1e20; assert(not Logic.buy(st, "bit"))
+-- bad saves
+local bad = Logic.sanitize({ cash = 0/0, power = -5, bit = 99, inv = { ["99:1"] = 5, ["1:2"] = 2.7, [3] = 1 }, index = "x" })
+assert(bad.cash == 0 and bad.power == 10 and bad.bit == 8 and bad.inv["1:2"] == 2 and bad.inv["99:1"] == nil)
+-- offline
+bad.lastSeen = 1000; assert(Logic.offlineCash(bad, 1030) == 0)
+assert(Logic.offlineCash(bad, 1e9) == Logic.income(bad) * 0.5 * 8 * 3600)
+assert(Logic.short(1500) == "1.5K" and Logic.short(12) == "12" and Logic.short(999999) == "1.0M")
+for t = 1, 7 do -- the animation must fit inside the time the server allows
+	local used = 0.8 + t * Logic.climbStep(t)
+	assert(Logic.revealTime(t) - used >= 1, "reveal too short for tier " .. t)
+end
+print("logic tests passed")
