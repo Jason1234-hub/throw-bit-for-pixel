@@ -27,6 +27,11 @@ function Layout.trainPad(plot: number): Vector3
 	return Vector3.new(Layout.laneX(plot) + 21, 0, -14)
 end
 
+-- Pixel size for a creature in the rack: small ones look small, big ones still fit their slot.
+function Layout.rackPixel(columns: number): number
+	return math.min(0.65, 8.4 / columns)
+end
+
 -- Pen slots: two rows of six behind the player, facing the field.
 function Layout.slotCFrame(plot: number, slot: number): CFrame
 	local col = (slot - 1) % 6

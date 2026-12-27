@@ -162,6 +162,7 @@ Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
 Config.PERFECT_BONUS = 1.25
 Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
 Config.WINDUP_SECONDS = 0.3 -- arm swing before the Bit leaves the hand
+Config.SPECIES_CHANCE = { 0.5, 0.32, 0.18 } -- the three creatures in each zone, common first
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
@@ -223,6 +224,151 @@ return Config
       </Item>
       <Item class="ModuleScript" referent="12">
         <Properties>
+          <string name="Name">Forms</string>
+          <string name="Source"><![CDATA[--!strict
+-- Evolved drawings, in the same order as Sprites.List. Only the LEFT half is drawn;
+-- the right half is mirrored. "mid" is 12x12 (4-Bit, 8-Bit), "big" is 16x16 (16-Bit and up).
+-- .=empty #=outline a=main s=main shaded h=main lit b=second d=second shaded w=white e=eye
+-- y=gold r=red m=sky blue l=leaf k=steel n=brown
+local Forms = {}
+
+export type Form = { mid: { string }, big: { string } }
+
+Forms.List = {
+	{ -- Blip
+		mid = { "......", "....##", "..##ha", ".#hhaa", ".#haaa", "#haaea", "#aaaea", "#aaaaa", "#aaaa#", "#saaab", "#sssss", ".#####" },
+		big = { "........", "......##", "....##hh", "...#hhaa", "..#hhaaa", "..#haaaa", ".#haawea", ".#haaeea", "##aaaaaa", "#a#abaaa", "#aaaa###", "#saaa#bb", ".#saaa##", ".#ssaaaa", "#ss#sss#", ".##.###." },
+	},
+	{ -- Bunbyte
+		mid = { ".##...", "#ab#..", "#ab#..", "#ab###", ".#aaaa", "#haaaa", "#haeaa", "#aaeab", "#baaa#", ".#aaaw", "#awsaa", ".##.##" },
+		big = { ".##.....", "#ab#....", "#abb#...", "#abb#...", ".#ab####", ".#haaaaa", "#haaaaaa", "#haaweaa", "#haaeeab", "#bbaaaa#", ".#saaaww", "..######", ".#hawwww", "#aaswwww", "#aassaas", ".###.###" },
+	},
+	{ -- Cactibit
+		mid = { "....bb", "....b#", "...#aa", "##.#ha", "#a##ea", "#a##ea", "#aaaaa", ".##aa#", "...#ab", "...#sa", "...#sa", "....##" },
+		big = { "......bb", ".....bwb", ".....bbd", "....##aa", "...#haaa", ".b.#hasa", "##.#aasa", "#a##weaa", "#a##eeaa", "#aa#aaaa", "#saaaa##", ".##aasbb", "b..#asaa", "...#ssaa", "..#nnnnn", "..######" },
+	},
+	{ -- Scorpixel
+		mid = { "#.#..b", "#b#..b", ".#b..#", "..#.#a", "..##aa", ".#haaa", "#aaeaa", ".#aeaa", "#.#sas", "#.#ss#", ".#.###", "#..#.." },
+		big = { ".#..#...", "#b##b#.b", "#bb#b#bb", "#bbbb#b#", ".#bb#.#a", "..#a#.#a", "..#a##aa", "...#haaa", "..#haaaa", ".#haweaa", "#.#aeeaa", ".##aaaaa", "#.#sa#b#", ".##ssaaa", "#..#ssss", "#.#.####" },
+	},
+	{ -- Pingwin
+		mid = { "...###", "..#aaa", ".#haaa", ".#awwa", "#aweww", "#awewb", "#aawbb", "#a#www", "#a#www", ".##www", "..#sww", "..bbb#" },
+		big = { ".....###", "...##aaa", "..#haaaa", "..#aaaaa", ".#aawwwa", ".#awewww", ".#aweewb", ".#aawwbb", "..#rrrrr", ".#arrrrr", "#aa#wwww", "#aa#wwww", "#s#wwwww", ".##swwww", "..#sssww", "..bbbb##" },
+	},
+	{ -- Yetibyte
+		mid = { ".#....", "#w#.##", "#ww#aa", ".#aaaa", "#aabbb", "#abbeb", "#abbeb", "aabbbb", "aaab##", "#aabww", ".#ssaa", ".###.#" },
+		big = { ".##.....", "#ww#....", "#www####", ".##aaaaa", "..#aaaaa", ".#aabbbb", ".#abbbbb", "##abweeb", "#aabbeeb", "#aabbbbb", "aaab####", "aasabwbw", "aasaabbb", "#s#saaaa", ".#.#ssas", "..####.#" },
+	},
+	{ -- Emberbug
+		mid = { "#.....", ".#..b.", "..#.##", "...#aa", "..#aaa", ".#aeaa", "##aeaa", ".#aaaa", "#aabba", "#abaab", ".#saab", "..####" },
+		big = { "#.......", "b#....bb", ".##..#bw", "...##aab", "...#haaa", "..#aweaa", ".##aeeaa", "#b#aaaa#", "#bb##a##", "#bab#aab", "#baab#ab", "#dbaab#b", ".#dbaab#", ".#ddbaa#", "..#ddba#", "...#####" },
+	},
+	{ -- Magmaw
+		mid = { "#b....", "#bb###", ".#baaa", "#aaaaa", "#a##aa", "#aabea", "#aaaaa", "##wbwb", "#bbbbb", "#wbwbw", "#ssass", ".#####" },
+		big = { "..b...bb", ".#b#.bwb", "#bb##bbb", "#ab#abab", ".#aabaab", "#haaaaaa", "#ha##aaa", "#aabw#aa", "#aabbaaa", "#aaaaaaa", "##w#w#w#", "#bbbbbbb", "#bwbbwbb", "#w#w#w#w", "#ssasssa", ".#######" },
+	},
+	{ -- Joystix
+		mid = { "....##", "...#aa", "...#ha", "...#aa", "....##", "....#s", ".#####", "#bbbbb", "#bbebb", "#bbeb#", "#dddda", ".#####" },
+		big = { "..######", ".#aaaaaa", ".#awwaww", ".#aaaaaa", ".#######", ".#bbbbbb", ".#bbwebb", ".#bbeebb", ".#bbbb##", ".#bbbbbb", "########", "#ayaarra", "#sssssss", ".#aaaaaa", ".#as#aaa", ".#######" },
+	},
+	{ -- Invadot
+		mid = { ".#....", "..#...", "..#aaa", ".aaaaa", ".aeeaa", "aaeeaa", "aaaaab", "a.aabb", "a.saaa", "a.a...", "..aa..", ".aa..." },
+		big = { "......##", ".....#ww", "....#wmm", "....#mem", "...#mmem", "...#mmmm", ".#######", "#haaaaaa", "haaaaaaa", "#ybaybay", ".#ssssss", "..##a##a", "...a.#bb", "..a...bb", ".aa...bw", "......bw" },
+	},
+	{ -- Froglitch
+		mid = { ".###..", "#wee#.", "#wee##", "#aaaaa", "#haaaa", "#a#aaa", "#aa###", "b#aabb", "#a#wwb", "#aawww", "#sa#ww", "###.##" },
+		big = { "..####..", ".#wwww#.", ".#weew#.", ".#weew##", "..#aaaaa", ".#haaaaa", "#haaaaaa", "#a#aaaaa", "#aa#####", "#aaabbbb", ".##aabbb", "#a##wwbb", "#aa#wwww", "#saa#www", "#sssa#ww", "##.##.##" },
+	},
+	{ -- Snaketh
+		mid = { "...###", "..#aaa", ".#baaa", "#bbaea", "#bdaea", "#bdaaa", ".#bda#", "..#bdr", "...#aa", ".###bb", "#aabaa", ".#####" },
+		big = { "....####", "...#haaa", ".##bhaaa", "#bbbaaaa", "#bdbawea", "#bdbaeea", "#bddaaaa", ".#bdda#a", ".#bbdawr", "..#bbdar", "...#aabb", "....#aaa", ".####abb", "#haaa#aa", "#sabbaab", ".#######" },
+	},
+	{ -- Cumulo
+		mid = { "....##", "..##ww", ".#wwww", "#wwaaa", "#waaaa", "#aaeaa", "#abeaa", "#aaaa#", ".#bbaa", "..####", "..m..m", ".m..m." },
+		big = { ".....###", "..###www", ".#wwwwww", "#wwwwaaa", "#wwaaaaa", "#waaweaa", "#waaeeaa", "#aabaaaa", "#aaaaa##", ".#bbaabb", "..######", "....yy..", "..m.yyy.", ".m...yy.", "....yy.m", "....y.m." },
+	},
+	{ -- Wingling
+		mid = { "....yy", "......", "#...##", "w#.#aa", "ww##ha", "www#ea", "bww#aa", ".bw#ab", "..b#aa", "....#s", "....#a", ".....#" },
+		big = { ".....yyy", "........", "##...###", "#w#.#haa", "#ww##haa", "wwww#wea", "wwwb#eea", "#wwwb#ab", "#wwwwb#a", ".#bwww#a", "..#bww#a", "#..#bb#s", ".#w#.#aa", "..##.#sa", "......#a", ".......#" },
+	},
+	{ -- Voidling
+		mid = { "#.....", "b#....", "ab####", ".#aaaa", "#aaaaa", "#awwaa", "#aweaa", "#aaaa#", ".#aabb", "..#saa", ".#s#sa", ".#..#." },
+		big = { "#.......", "b#......", "bb#.....", "#bb#####", ".#baaaaa", "..#aaaaa", ".#aawwaa", "##awweaa", "#a#aweaa", "#aaaaaaa", ".##aa#b#", "...#abbb", "..#aaabb", ".#sa#saa", "#s#..#sa", ".#....#s" },
+	},
+	{ -- Null King
+		mid = { "b...bb", "bb.bbr", "bbbbbb", "dddddd", "#aaaaa", "#aweea", "#aaeea", "#aaaaa", "#a#w#w", "#sa###", ".#ssss", "..####" },
+		big = { "b...b..b", "bb.bb.bb", "bbbbbbbr", "bbbbbbbb", "dddddddd", ".#aaaaaa", ".#awwaaa", ".#aweeaa", ".#aaeeaa", ".#aaaaa#", ".#a#w#w#", "..#a####", ".##saaaa", "#bb#ssss", "#bbbb###", "########" },
+	},
+	{ -- Shroomp
+		mid = { "...###", ".##aaa", "#aawwa", "#aawwa", "#waaaa", "#aaasw", "######", "..#bbb", "..#beb", "..#beb", "..#dbb", "...###" },
+		big = { "....####", "..##haaa", ".#haawwa", "#haaawwa", "#awwaaaa", "#awwaaaw", "#saaaasw", "#sssssss", "########", "..#bbbbb", ".##bwebb", "#b#beebb", "#bbbbb##", ".##dbbrr", "..#ddbbb", "..##.###" },
+	},
+	{ -- Mummbit
+		mid = { "..####", ".#aaaa", "#ssaaa", "#aaass", "######", "##bb##", "######", "#aassa", ".#aaas", "#a#saa", "#a#ass", ".##.##" },
+		big = { ".....##y", "..###yyy", ".#ymymym", ".#ymymym", "#ymaaaaa", "#ymssaaa", "#ym#####", "#ym#bb##", "#ym#####", "#ymaasss", "#ym#aaas", ".##aassa", "#aa#yyyy", "#sa#aass", ".##ssaaa", "..###.##" },
+	},
+	{ -- Frostag
+		mid = { "b.b...", "bb.b..", ".bbb..", "...b##", "##.#aa", "#a#haa", ".##eaa", "..#eaa", "..#aww", "...#ww", "...#w#", "....##" },
+		big = { "b..b....", "b.bb..b.", "bbb..bb.", ".bb.bb..", "..bbb...", "...bb###", "##..#haa", "#a##haaa", ".#aaweaa", "..##eeaa", "...#aaaa", "...#awww", "....#ww#", "..b#wwww", ".bbb#www", "..bbb###" },
+	},
+	{ -- Cinderfox
+		mid = { "##....", "#a#...", "#ba#..", "#baa##", "#aaaaa", "#haaaa", "#aaeaa", "#waeea", ".#wwaa", "..#www", "...#w#", "....##" },
+		big = { "##......", "#a#...rr", "#ba#.ryy", "#bba##aa", "#baaaaaa", "#haaaaaa", "#aaweaaa", "#waeeaaa", "#wwaaaaa", ".#wwwwaa", "..#wwww#", "r..#www#", "rr.#bwww", "ryr#bbww", ".rr#abba", "..######" },
+	},
+	{ -- Robyte
+		mid = { ".....r", ".....#", ".#####", "#haaaa", "#a####", "#a#bb#", "#a####", "#aaaaa", "##asws", "#a####", "#s#aab", ".##.##" },
+		big = { "......rr", "......##", "..######", ".#haaaaa", "##a#####", "#ra#bb##", "#ra#bb##", "##a#####", ".#aaaaaa", ".#sswsws", "..######", "###aaaaa", "#a#arrbb", "#a#aaabb", "#s#sssss", ".##.####" },
+	},
+	{ -- Oculag
+		mid = { "...###", ".##www", "#waaaa", "#aaabb", "#aabbe", "#aabee", "#raabb", ".#raaa", "..####", ".b.b.b", "b..b.b", ".b..b." },
+		big = { "b......b", "..b.####", "...##www", ".b#wwaaa", "b.#waaaa", ".##aabbb", "b#raabbd", ".#aabbee", "b#aabbew", ".#raabbd", "..#aabbb", "..#sraaa", "...##sss", ".b.b####", "b.b.b.bb", ".b.b.b.b" },
+	},
+	{ -- Skydrake
+		mid = { "b.....", "bb....", ".#b###", "..#aaa", "#.#haa", "a##eea", "aa#aea", "#a#aaa", ".##ab#", "..#bbb", "..#abb", "..##.#" },
+		big = { "b.......", "bb......", ".bb.####", "..b#haaa", "#..#aaaa", "a#.#weaa", "aa##eeaa", "aaa#aaaa", "saa#ab#b", "#saa#bbb", ".#sa#w#w", "#..##bbb", ".#aa#bbb", "..#sabbb", "..#ssabb", "..###.##" },
+	},
+	{ -- Reaperror
+		mid = { "...###", ".##aaa", "#haaaa", "#aabbb", "#abbbb", "#ab##b", "#ab#rb", "#abbb#", "#aa#b#", ".#aaaa", "#ss#sa", ".#..#." },
+		big = { "....####", "..##haaa", ".#haaaaa", "#haa####", "#aa#bbbb", "#a#bbbbb", "#a#b##bb", "#a#b#r#b", "#a#bbbb#", "#aa#bbb#", "#haa#b#b", "b#aaa###", "#bb#aaaa", ".##ssaas", ".#ss#ssa", "..#...#." },
+	},
+} :: { Form }
+
+-- Worn on top of the head (full width, not mirrored).
+Forms.SmallHats = {
+	{ "rr..rr", "rryyrr", "rr..rr" }, -- bow
+	{ ".yy.", ".mm.", "mrrm", "rmmr" }, -- party hat
+	{ "rr", "rr", "##", "##" }, -- antenna
+	{ ".####.", ".####.", ".rrrr.", "######" }, -- top hat
+	{ "ll..ll", ".llll.", "..ll.." }, -- sprout
+	{ ".mmmm.", "mmwwmm", "mmmmmm" }, -- cap
+} :: { { string } }
+Forms.BigHats = {
+	{ "w........w", "wwkkkkkkww", ".wkkyykkw." }, -- viking helmet
+	{ ".yyyyyy.", "y......y", ".yyyyyy.", "........" }, -- halo
+	{ "....mm....", "...mmmm...", "...mymm...", "..mmmmmm..", "mmmmmmmmmm" }, -- wizard hat
+	{ ".rr.", "rrrr", "ryyr", "ryyr" }, -- mohawk
+	{ "..r.....", "..rr.r..", ".ryyrrr.", ".ryyyyr." }, -- flame
+	{ "...nnnnnn...", "...nnnnnn...", "...rrrrrr...", "nnnnnnnnnnnn" }, -- cowboy hat
+} :: { { string } }
+Forms.Crowns = {
+	{ "y...yy...y", "yy.yyyy.yy", "yyyyyyyyyy", "yyryymyyry" }, -- royal crown
+	{ "y..........y", "yy........yy", ".yy..rr..yy.", ".yyyyrryyyy.", "..yyyyyyyy.." }, -- golden horns
+	{ "....mm....", "...mwmm...", "y..mmmm..y", "yy.ymmy.yy", ".yyyyyyyy." }, -- crystal crest
+} :: { { string } }
+
+-- Left wing; the right one is mirrored.
+Forms.Wings = {
+	{ "ww.....", "www....", "wwwww..", ".wwwwww", "..wwwww", "wwwwwww", ".wwwwww", "...wwww", "....ww." }, -- feather
+	{ "#......", "b#.....", "bb##...", "bbbb##.", "bbbbbb#", "b#bb#bb", "#..b#.b", "...#..#" }, -- bat
+	{ "....m..", "m...mm.", "mm..mmm", ".mm.mmm", "..mmmmm", "mmmmmmm", ".mmmm.m", "..m...." }, -- crystal
+} :: { { string } }
+
+return Forms
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
           <string name="Name">Layout</string>
           <string name="Source"><![CDATA[--!strict
 -- World positions shared by server and client. Players throw toward +Z.
@@ -253,6 +399,11 @@ function Layout.trainPad(plot: number): Vector3
 	return Vector3.new(Layout.laneX(plot) + 21, 0, -14)
 end
 
+-- Pixel size for a creature in the rack: small ones look small, big ones still fit their slot.
+function Layout.rackPixel(columns: number): number
+	return math.min(0.65, 8.4 / columns)
+end
+
 -- Pen slots: two rows of six behind the player, facing the field.
 function Layout.slotCFrame(plot: number, slot: number): CFrame
 	local col = (slot - 1) % 6
@@ -265,7 +416,7 @@ return Layout
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">Logic</string>
           <string name="Source"><![CDATA[--!strict
@@ -404,8 +555,18 @@ function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: num
 			table.insert(choices, id)
 		end
 	end
-	-- first species in a zone is the common one (65%)
-	local species = if #choices < 2 or rand() < 0.65 then choices[1] else choices[2]
+	-- Creatures are listed from common to uncommon within a zone.
+	local species = choices[1]
+	local which = rand()
+	for i, chance in Config.SPECIES_CHANCE do
+		if choices[i] then
+			species = choices[i]
+		end
+		which -= chance
+		if which < 0 then
+			break
+		end
+	end
 	return species, math.max(tier, minTier)
 end
 
@@ -532,7 +693,7 @@ return Logic
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">PixelModel</string>
           <string name="Source"><![CDATA[--!strict
@@ -554,7 +715,7 @@ local function animateRainbow(p: BasePart, hue: number)
 end
 
 -- cf is the bottom centre of the sprite; it faces cf.LookVector.
-local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number): (Model, { Part })
+local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number, columns: number): (Model, { Part })
 	local model = Instance.new("Model")
 	local parts = {}
 	for i, cell in cells do
@@ -568,7 +729,7 @@ local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number): (M
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.Size = Vector3.new(cell.width * size, size, size)
 		-- Mirrored on X so the sprite reads left to right from the front.
-		p.CFrame = cf * CFrame.new(-(cell.x + (cell.width - 1) / 2 - 4.5) * size, (cell.y - 0.5) * size, 0)
+		p.CFrame = cf * CFrame.new(-(cell.x + (cell.width - 1) / 2 - (columns + 1) / 2) * size, (cell.y - 0.5) * size, 0)
 		p.Color = Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
 		p.Material = Enum.Material.SmoothPlastic
 		p.Parent = model
@@ -578,14 +739,15 @@ local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number): (M
 end
 
 function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean): Model
-	local cells = Sprites.cells(species, tier, merge)
-	local model, parts = buildCells(cells, cf, size)
+	local cells, columns, rows = Sprites.cells(species, tier, merge)
+	local model, parts = buildCells(cells, cf, size, columns)
+	model.WorldPivot = cf
 	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
 	for i, cell in cells do
-		if tier >= 6 and cell.outline then
+		if cell.outline then
 			parts[i].Material = Enum.Material.Neon
 			if tier == 7 then
-				animateRainbow(parts[i], cell.y / 8)
+				animateRainbow(parts[i], cell.y / rows)
 			end
 		end
 	end
@@ -595,7 +757,7 @@ end
 -- A throwable Bit, centred on cf. For Bits, cell.outline marks the glowing pixels.
 function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	local cells = BitArt.cells(bit)
-	local model, parts = buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size)
+	local model, parts = buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size, 8)
 	model.Name = Config.Bits[bit].name
 	model.WorldPivot = cf
 	for i, cell in cells do
@@ -609,22 +771,10 @@ function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	return model
 end
 
--- Upgrades (or downgrades) the graphics of an unmerged model in place.
-function PixelModel.setTier(parts: { BasePart }, species: number, tier: number)
-	for i, cell in Sprites.cells(species, tier, false) do
-		local p = parts[i]
-		p.Color = Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
-		p.Material = if tier >= 6 and cell.outline then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		if tier == 7 and cell.outline then
-			animateRainbow(p, cell.y / 8)
-		end
-	end
-end
-
-function PixelModel.label(parent: Instance, adornee: BasePart, title: string, sub: string, color: Color3, offset: number): BillboardGui
+function PixelModel.label(parent: Instance, adornee: BasePart, title: string, sub: string, color: Color3, offset: Vector3): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromScale(7, 2.2)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, offset, 0)
+	gui.StudsOffsetWorldSpace = offset
 	gui.MaxDistance = 160
 	gui.Adornee = adornee
 	for i, text in { title, sub } do
@@ -647,12 +797,15 @@ return PixelModel
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">Sprites</string>
           <string name="Source"><![CDATA[--!strict
--- Original 8x8 pixel creatures, two per zone, in zone order.
+-- Original pixel creatures, three per zone. These are the 8x8 forms used at 1-Bit and 2-Bit;
+-- the bigger forms are in Forms.luau. Every tier of a creature has its own silhouette.
 -- .=empty  #=outline  a=main  b=second  w=light  e=eye
+local Forms = require("./Forms")
+
 local Sprites = {}
 
 export type Species = { name: string, zone: number, mult: number, a: { number }, b: { number }, rows: { string } }
@@ -710,15 +863,46 @@ Sprites.List = {
 	s("Null King", 8, 1.6, { 45, 35, 75 }, { 255, 200, 50 }, {
 		"b..bb..b", "bb.bb.bb", "bbbbbbbb", "#aaaaaa#", "#weaaew#", "#aaaaaa#", "#a#ww#a#", ".##..##.",
 	}),
+	-- Added later, so they sit at the end: saves refer to creatures by position.
+	s("Shroomp", 1, 2.4, { 225, 60, 70 }, { 245, 225, 190 }, {
+		"..####..", ".#aaaa#.", "#waaaaw#", "#aawwaa#", "########", ".#beeb#.", ".#bbbb#.", "..####..",
+	}),
+	s("Mummbit", 2, 2.4, { 230, 215, 175 }, { 60, 200, 190 }, {
+		"..####..", ".#aaaa#.", "#a####a#", "#ab##ba#", "#a####a#", ".#aaaa#.", "#aa##aa#", ".##..##.",
+	}),
+	s("Frostag", 3, 2.4, { 170, 125, 95 }, { 190, 235, 255 }, {
+		"b.b..b.b", ".bb..bb.", "..####..", "##aaaa##", ".#eaae#.", ".#aaaa#.", "..#ww#..", "...##...",
+	}),
+	s("Cinderfox", 4, 2.4, { 240, 120, 40 }, { 255, 225, 150 }, {
+		"#......#", "a#....#a", "aa####aa", "#aaaaaa#", "#aeaaea#", "#wwaaww#", ".#w##w#.", "..####..",
+	}),
+	s("Robyte", 5, 2.4, { 165, 180, 200 }, { 70, 230, 255 }, {
+		"...bb...", "########", "#aaaaaa#", "#abaaba#", "#aaaaaa#", "#a####a#", "########", ".##..##.",
+	}),
+	s("Oculag", 6, 2.4, { 235, 240, 235 }, { 170, 60, 220 }, {
+		"..####..", ".#wwww#.", "#aabbaa#", "#abeeba#", "#aabbaa#", ".#aaaa#.", "#.####.#", ".#.##.#.",
+	}),
+	s("Skydrake", 7, 2.4, { 90, 170, 250 }, { 255, 235, 170 }, {
+		"b......b", "#b####b#", "#aaaaaa#", "#eaaaae#", "#aaaaaa#", ".#b##b#.", ".#bbbb#.", "..####..",
+	}),
+	s("Reaperror", 8, 2.4, { 50, 45, 70 }, { 235, 235, 245 }, {
+		"..####..", ".#aaaa#.", "#abbbba#", "#aebbea#", "#abbbba#", "#a#bb#a#", ".#aaaa#.", "#.#..#.#",
+	}),
 } :: { Species }
-
-export type Cell = { x: number, y: number, r: number, g: number, b: number, width: number, outline: boolean }
 
 local function mix(p: { number }, q: { number }, t: number): { number }
 	return { p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, p[3] + (q[3] - p[3]) * t }
 end
 
-local GREENS = { ["#"] = { 15, 56, 15 }, e = { 15, 56, 15 }, b = { 48, 98, 48 }, a = { 139, 172, 15 }, w = { 175, 200, 60 } }
+local INK, FOREST, LIME, PALE = { 15, 56, 15 }, { 48, 98, 48 }, { 139, 172, 15 }, { 175, 200, 60 }
+local GREENS: { [string]: { number } } = {
+	["#"] = INK, e = INK, d = INK, n = INK, r = FOREST, b = FOREST, s = FOREST, k = FOREST, l = FOREST, m = FOREST,
+	a = LIME, h = PALE, w = PALE, y = PALE,
+}
+local FIXED: { [string]: { number } } = {
+	e = { 15, 15, 25 }, w = { 255, 255, 255 }, y = { 255, 205, 50 }, r = { 255, 70, 85 },
+	m = { 90, 190, 255 }, l = { 95, 205, 85 }, k = { 130, 140, 160 }, n = { 145, 92, 50 },
+}
 
 function Sprites.rainbow(hue: number): { number }
 	local function channel(offset: number): number
@@ -727,54 +911,166 @@ function Sprites.rainbow(hue: number): { number }
 	return { channel(0), channel(1 / 3), channel(2 / 3) }
 end
 
--- Colour of one sprite character at a given tier (row is 1..8 from the top).
-function Sprites.color(sp: Species, tier: number, ch: string, row: number): { number }
-	ch = string.lower(ch)
+-- Colour of one sprite character at a given tier. down is 0 at the top, 1 at the bottom.
+function Sprites.color(sp: Species, tier: number, ch: string, down: number): { number }
 	if tier == 1 then
-		return if ch == "#" or ch == "e" then { 25, 25, 25 } elseif ch == "b" then { 25, 25, 25 } else { 240, 240, 240 }
+		return if ch == "a" or ch == "w" then { 240, 240, 240 } else { 25, 25, 25 }
 	elseif tier == 2 then
 		return GREENS[ch]
 	end
+	if ch == "o" then -- outside edge at the top two tiers
+		return if tier == 7 then Sprites.rainbow(down) else { 255, 200 - down * 60, 50 } -- rainbow (animated by the client) or gold
+	end
 	local c: { number }
-	if ch == "#" and tier == 6 then
-		return { 255, 200 - row * 6, 50 } -- gold outline
-	elseif ch == "#" and tier == 7 then
-		local rgb = Sprites.rainbow(row / 8)
-		return rgb -- the client animates this one
-	elseif ch == "#" then
+	if ch == "#" then
 		c = mix(sp.a, { 10, 10, 20 }, 0.78)
-	elseif ch == "e" then
-		c = { 15, 15, 25 }
-	elseif ch == "w" then
-		c = { 255, 255, 255 }
+	elseif ch == "s" then
+		c = mix(sp.a, { 30, 15, 70 }, 0.32)
+	elseif ch == "h" then
+		c = mix(sp.a, { 255, 255, 255 }, 0.45)
 	elseif ch == "b" then
 		c = sp.b
+	elseif ch == "d" then
+		c = mix(sp.b, { 60, 15, 60 }, 0.4)
 	else
-		c = sp.a
+		c = FIXED[ch] or sp.a
 	end
 	if tier == 3 then -- crunchy limited palette
 		return { math.round(c[1] / 85) * 85, math.round(c[2] / 85) * 85, math.round(c[3] / 85) * 85 }
 	elseif tier >= 5 and ch ~= "e" and ch ~= "#" then -- smooth shading
-		return if row <= 4 then mix(c, { 255, 255, 255 }, (5 - row) * 0.09) else mix(c, { 40, 20, 90 }, (row - 4) * 0.09)
+		return if down < 0.5 then mix(c, { 255, 255, 255 }, (0.5 - down) * 0.4) else mix(c, { 40, 20, 90 }, (down - 0.5) * 0.45)
 	end
 	return c
 end
 
--- Reads 8x8 text art. merge=true joins equal neighbours to use fewer parts.
--- colorOf returns the colour of a character and whether to flag it.
-function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, row: number) -> ({ number }, boolean)): { Cell }
+---------------------------------------------------------------- Building each tier's drawing
+local function mirror(rows: { string }): { string }
+	local out = {}
+	for i, r in rows do
+		out[i] = r .. string.reverse(r)
+	end
+	return out
+end
+
+-- Draws `top` over `base` at column x, row y. under=true only fills empty pixels.
+local function stamp(base: { string }, top: { string }, x: number, y: number, under: boolean)
+	for i, line in top do
+		local row = base[y + i - 1]
+		if row then
+			local chars = string.split(row, "")
+			for c, ch in string.split(line, "") do
+				local at = x + c - 1
+				if ch ~= "." and chars[at] and (not under or chars[at] == ".") then
+					chars[at] = ch
+				end
+			end
+			base[y + i - 1] = table.concat(chars)
+		end
+	end
+end
+
+-- Puts a hat on the highest pixel in the middle of the head.
+local function wear(rows: { string }, hat: { string }): { string }
+	local width = #rows[1]
+	local middle = width // 2
+	local head = 1
+	while head < #rows and string.sub(rows[head], middle, middle) == "." do
+		head += 1
+	end
+	local out = table.clone(rows)
+	while head <= #hat do
+		table.insert(out, 1, string.rep(".", width))
+		head += 1
+	end
+	stamp(out, hat, (width - #hat[1]) // 2 + 1, head - #hat, false)
+	return out
+end
+
+-- Turns outline pixels that touch empty space into "o", so only the outside edge
+-- glows at the top tiers and dark details such as mouths and visors stay readable.
+local function markOuter(rows: { string }): { string }
+	local out = {}
+	for y, row in rows do
+		local chars = string.split(row, "")
+		for x, ch in chars do
+			if ch == "#" then
+				for _, d in { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } } do
+					local near = rows[y + d[2]]
+					local c = if near then string.sub(near, x + d[1], x + d[1]) else ""
+					if x + d[1] < 1 or c == "" or c == "." then
+						chars[x] = "o"
+						break
+					end
+				end
+			end
+		end
+		out[y] = table.concat(chars)
+	end
+	return out
+end
+
+local WING_SPACE = 5
+local cache: { [string]: { string } } = {}
+
+-- The finished drawing for a creature at a tier.
+function Sprites.art(id: number, tier: number): { string }
+	local key = id .. ":" .. tier
+	if cache[key] then
+		return cache[key]
+	end
+	local rows: { string }
+	if tier <= 2 then
+		rows = table.clone(Sprites.List[id].rows)
+	elseif tier <= 4 then
+		rows = mirror(Forms.List[id].mid)
+	else
+		rows = mirror(Forms.List[id].big)
+	end
+	if tier == 7 then
+		local pad = string.rep(".", WING_SPACE)
+		for i, r in rows do
+			rows[i] = pad .. r .. pad
+		end
+		local left = Forms.Wings[(id - 1) % #Forms.Wings + 1]
+		local right = {}
+		for i, r in left do
+			right[i] = string.reverse(r)
+		end
+		stamp(rows, left, 1, 4, true)
+		stamp(rows, right, #rows[1] - #left[1] + 1, 4, true)
+	end
+	if tier == 2 then
+		rows = wear(rows, Forms.SmallHats[(id - 1) % #Forms.SmallHats + 1])
+	elseif tier == 4 then
+		rows = wear(rows, Forms.BigHats[(id * 5) % #Forms.BigHats + 1])
+	elseif tier >= 6 then
+		rows = markOuter(wear(rows, Forms.Crowns[(id - 1) // 3 % #Forms.Crowns + 1]))
+	end
+	while not string.find(rows[1], "[^.]") do
+		table.remove(rows, 1)
+	end
+	cache[key] = rows
+	return rows
+end
+
+---------------------------------------------------------------- Reading drawings
+-- x and y count from the bottom left. outline is a flag the caller chooses (used for glow).
+export type Cell = { x: number, y: number, r: number, g: number, b: number, width: number, outline: boolean }
+
+-- merge=true joins equal neighbours to use fewer parts. down runs 0 (top) to 1 (bottom).
+function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, down: number) -> ({ number }, boolean)): { Cell }
 	local out: { Cell } = {}
 	for row, line in rows do
 		local x = 1
-		while x <= 8 do
+		while x <= #line do
 			local ch = string.sub(line, x, x)
 			local width = 1
 			if ch ~= "." then
-				while merge and x + width <= 8 and string.sub(line, x + width, x + width) == ch do
+				while merge and x + width <= #line and string.sub(line, x + width, x + width) == ch do
 					width += 1
 				end
-				local c, flag = colorOf(ch, row)
-				table.insert(out, { x = x, y = 9 - row, r = c[1], g = c[2], b = c[3], width = width, outline = flag })
+				local c, flag = colorOf(ch, (row - 1) / math.max(#rows - 1, 1))
+				table.insert(out, { x = x, y = #rows + 1 - row, r = c[1], g = c[2], b = c[3], width = width, outline = flag })
 			end
 			x += width
 		end
@@ -782,11 +1078,23 @@ function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, ro
 	return out
 end
 
-function Sprites.cells(speciesId: number, tier: number, merge: boolean): { Cell }
-	local sp = Sprites.List[speciesId]
-	return Sprites.scan(sp.rows, merge, function(ch, row)
-		return Sprites.color(sp, tier, ch, row), ch == "#"
-	end)
+-- Cells plus the drawing's width and height in pixels.
+function Sprites.cells(id: number, tier: number, merge: boolean): ({ Cell }, number, number)
+	local sp, rows = Sprites.List[id], Sprites.art(id, tier)
+	return Sprites.scan(rows, merge, function(ch, down)
+		return Sprites.color(sp, tier, ch, down), ch == "o"
+	end), #rows[1], #rows
+end
+
+-- Solid black shape for creatures not found yet.
+function Sprites.silhouette(id: number, tier: number): ({ Cell }, number, number)
+	local rows = {}
+	for i, r in Sprites.art(id, tier) do
+		rows[i] = string.gsub(r, "[^.]", "#")
+	end
+	return Sprites.scan(rows, true, function()
+		return { 0, 0, 0 }, false
+	end), #rows[1], #rows
 end
 
 return Sprites
@@ -795,15 +1103,15 @@ return Sprites
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="16">
+  <Item class="ServerScriptService" referent="17">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="17">
+    <Item class="Folder" referent="18">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="Script" referent="18">
+      <Item class="Script" referent="19">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -909,12 +1217,17 @@ local function drawPen(s: Session)
 				old:Destroy()
 			end
 			if entry then
-				local model = PixelModel.build(entry.species, entry.tier, Layout.slotCFrame(s.plot, slot), 0.85, true)
+				local _, columns, rows = Sprites.cells(entry.species, entry.tier, true)
+				local size = Layout.rackPixel(columns)
+				local base = Layout.slotCFrame(s.plot, slot)
+				local model = PixelModel.build(entry.species, entry.tier, base, size, true)
+				local anchor = model:FindFirstChildWhichIsA("BasePart") :: BasePart
 				local tier = Config.Tiers[entry.tier]
 				PixelModel.label(
-					model, model:FindFirstChildWhichIsA("BasePart") :: BasePart,
+					model, anchor,
 					tier.name .. " " .. Sprites.List[entry.species].name,
-					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color), 2.6
+					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color),
+					base.Position + Vector3.new(0, rows * size + 1.3, 0) - anchor.Position
 				)
 				model.Name = "Slot" .. slot
 				model.Parent = folder
@@ -1184,7 +1497,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">World</string>
           <string name="Source"><![CDATA[--!strict
@@ -1308,19 +1621,19 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="20">
+  <Item class="StarterPlayer" referent="21">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="21">
+    <Item class="StarterPlayerScripts" referent="22">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="22">
+      <Item class="Folder" referent="23">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">BitFlight</string>
             <string name="Source"><![CDATA[--!strict
@@ -1444,7 +1757,7 @@ return BitFlight
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">Juice</string>
             <string name="Source"><![CDATA[--!strict
@@ -1531,6 +1844,19 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
+-- Springs a freshly built model from big to normal size.
+function Juice.popModel(model: Model)
+	local start = os.clock()
+	while model.Parent do
+		local t = math.min((os.clock() - start) / 0.14, 1)
+		model:ScaleTo(1.3 - 0.3 * t)
+		if t >= 1 then
+			return
+		end
+		RunService.RenderStepped:Wait()
+	end
+end
+
 -- Flat square ring of light spreading over the ground.
 function Juice.shockwave(at: Vector3, color: Color3, width: number)
 	local p = voxel(1, color, at + Vector3.new(0, 0.4, 0), true)
@@ -1614,7 +1940,7 @@ return Juice
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="25">
+        <Item class="LocalScript" referent="26">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -1846,6 +2172,7 @@ end
 
 local indexPanel = panel("PIXEL INDEX")
 local indexTier = 1
+local indexDraw = 0
 local indexInfo = label(indexPanel, UDim2.new(1, -30, 0, 26), UDim2.fromOffset(15, 446), "", 18, WHITE)
 local grid = frame(indexPanel, UDim2.fromOffset(630, 340), UDim2.fromOffset(15, 100), DARK)
 local function drawIndex()
@@ -1853,21 +2180,39 @@ local function drawIndex()
 	if not st then
 		return
 	end
+	indexDraw += 1
+	local mine = indexDraw
 	grid:ClearAllChildren()
-	for id, sp in Sprites.List do
-		local col, row = (id - 1) % 8, math.floor((id - 1) / 8)
-		local card = frame(grid, UDim2.fromOffset(74, 160), UDim2.fromOffset(col * 79, row * 170), PANEL)
-		local found = st.index[Logic.key(id, indexTier)] == true
-		for _, cell in Sprites.cells(id, indexTier, true) do
-			frame(
-				card, UDim2.fromOffset(cell.width * 8, 8), UDim2.fromOffset(5 + (cell.x - 1) * 8, 10 + (8 - cell.y) * 8),
-				if found then Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b)) else Color3.new(0, 0, 0)
-			)
+	task.spawn(function()
+		for id, sp in Sprites.List do
+			local col, row = (id - 1) % 8, math.floor((id - 1) / 8)
+			local card = frame(grid, UDim2.fromOffset(74, 108), UDim2.fromOffset(col * 79, row * 113), PANEL)
+			local found = st.index[Logic.key(id, indexTier)] == true
+			local cells, columns, rows
+			if found then
+				cells, columns, rows = Sprites.cells(id, indexTier, true)
+			else
+				cells, columns, rows = Sprites.silhouette(id, indexTier)
+			end
+			local px = math.max(2, math.min(6, 70 // columns, 60 // rows))
+			local left, bottom = (74 - columns * px) // 2, 6 + (60 + rows * px) // 2
+			for _, cell in cells do
+				frame(
+					card, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
+					Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
+				)
+			end
+			label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if found then sp.name else "???", 12, WHITE)
+			local count = st.inv[Logic.key(id, indexTier)] or 0
+			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 11, GREEN)
+			if id % 4 == 0 then -- spread the work so phones do not stutter
+				task.wait()
+				if indexDraw ~= mine then
+					return -- another tab was opened
+				end
+			end
 		end
-		label(card, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 80), if found then sp.name else "???", 13, WHITE)
-		local count = st.inv[Logic.key(id, indexTier)] or 0
-		label(card, UDim2.new(1, 0, 0, 40), UDim2.fromOffset(0, 112), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 13, GREEN)
-	end
+	end)
 	local total = 0
 	for _ in st.index do
 		total += 1
@@ -2057,6 +2402,14 @@ local function freeCamera()
 	end
 end
 
+-- Creatures are drawn at this many studs per pixel in the reveal, so they grow as they evolve.
+local REVEAL_PIXEL = 0.8
+-- Camera close enough to fill the view, far enough to fit wings and crowns.
+local function revealShot(focus: Vector3, columns: number, rows: number): CFrame
+	local distance = 9 + math.max(columns * 0.55, rows) * REVEAL_PIXEL * 1.1
+	return CFrame.lookAt(focus + Vector3.new(0, 3, -distance), focus + Vector3.new(0, 1.5, 0))
+end
+
 local function zoneColors(zone: number): { Color3 }
 	return { PixelModel.rgb(Config.Zones[zone].ground), PixelModel.rgb(Config.Zones[zone].accent) }
 end
@@ -2167,12 +2520,10 @@ local function playThrow(who: Player, fx: Fx)
 
 	-- Loose pixels fly together into the creature, in 1-Bit graphics.
 	local facing = CFrame.lookAt(to, to - Vector3.zAxis)
-	local model = PixelModel.build(fx.species, 1, facing, 1.2, false)
-	local parts: { BasePart } = {}
+	local model = PixelModel.build(fx.species, 1, facing, REVEAL_PIXEL, false)
 	local rng = Random.new()
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") then
-			table.insert(parts, part)
 			local goalCFrame = part.CFrame
 			part.CFrame = CFrame.new(to + Vector3.new(rng:NextNumber(-16, 16), rng:NextNumber(1, 20), rng:NextNumber(-8, 8)))
 				* CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0)
@@ -2186,7 +2537,7 @@ local function playThrow(who: Player, fx: Fx)
 	if mine then
 		revealSub.Text = ""
 		camera.FieldOfView = BASE_FOV
-		shot = CFrame.lookAt(focus + Vector3.new(0, 4, -20), focus)
+		shot = revealShot(focus, 8, 8)
 		for i = 0, 6 do -- pixels clicking into place
 			task.delay(0.12 + i * 0.09, function()
 				Sfx.play("snap", i * 2)
@@ -2195,7 +2546,7 @@ local function playThrow(who: Player, fx: Fx)
 	end
 	task.wait(0.8)
 
-	-- The graphics upgrade tier by tier until they reach the real rarity.
+	-- The creature evolves tier by tier, changing shape, until it reaches its real rarity.
 	local step = Logic.climbStep(fx.tier)
 	if mine then
 		if fx.tier >= 5 then
@@ -2208,16 +2559,22 @@ local function playThrow(who: Player, fx: Fx)
 	end
 	for t = 2, fx.tier do
 		task.wait(step)
-		PixelModel.setTier(parts, fx.species, t)
+		model:Destroy()
+		model = PixelModel.build(fx.species, t, facing, REVEAL_PIXEL, true)
+		model.Parent = fxFolder
+		task.spawn(Juice.popModel, model)
 		if mine then
 			local color = PixelModel.rgb(Config.Tiers[t].color)
+			local _, columns, rows = Sprites.cells(fx.species, t, true)
+			focus = to + Vector3.new(0, rows * REVEAL_PIXEL / 2 + 1, 0)
 			revealTop.Text = Config.Tiers[t].name
 			revealTop.TextColor3 = color
 			Juice.punch(revealTop, 1.2 + t * 0.1)
 			Juice.shockwave(to, color, 12 + t * 5)
+			Juice.burst(focus, { color, WHITE }, 5, 22, 0.8, true)
 			Juice.shake(t * 0.1)
 			Sfx.play("ping", ({ -7, -3, 0, 5, 9, 12, 17 })[t])
-			shot = CFrame.lookAt(focus + Vector3.new(0, 4, -20 + t * 0.8), focus) -- creep closer
+			shot = revealShot(focus, columns, rows)
 		end
 	end
 
@@ -2301,6 +2658,7 @@ end)
 ---------------------------------------------------------------- Every frame
 local shownCash = 0
 local lastSide = false
+local rainbowAt = 0
 RunService.RenderStepped:Connect(function(dt)
 	if aiming then
 		local position = markerPosition()
@@ -2319,6 +2677,10 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		cashLabel.Text = "$" .. Logic.short(math.floor(shownCash))
 	end
+	if os.clock() < rainbowAt then -- 15 times a second is plenty
+		return
+	end
+	rainbowAt = os.clock() + 1 / 15
 	for _, part in CollectionService:GetTagged("RainbowPixel") do
 		if part:IsA("BasePart") then
 			local hue = (part:GetAttribute("Hue") :: number?) or 0
@@ -2340,7 +2702,7 @@ ActionRemote:FireServer("ready")
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -2466,7 +2828,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">ThrowAnim</string>
             <string name="Source"><![CDATA[--!strict
@@ -2551,7 +2913,7 @@ return ThrowAnim
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="28">
+  <Item class="Workspace" referent="29">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>

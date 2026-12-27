@@ -100,12 +100,17 @@ local function drawPen(s: Session)
 				old:Destroy()
 			end
 			if entry then
-				local model = PixelModel.build(entry.species, entry.tier, Layout.slotCFrame(s.plot, slot), 0.85, true)
+				local _, columns, rows = Sprites.cells(entry.species, entry.tier, true)
+				local size = Layout.rackPixel(columns)
+				local base = Layout.slotCFrame(s.plot, slot)
+				local model = PixelModel.build(entry.species, entry.tier, base, size, true)
+				local anchor = model:FindFirstChildWhichIsA("BasePart") :: BasePart
 				local tier = Config.Tiers[entry.tier]
 				PixelModel.label(
-					model, model:FindFirstChildWhichIsA("BasePart") :: BasePart,
+					model, anchor,
 					tier.name .. " " .. Sprites.List[entry.species].name,
-					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color), 2.6
+					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color),
+					base.Position + Vector3.new(0, rows * size + 1.3, 0) - anchor.Position
 				)
 				model.Name = "Slot" .. slot
 				model.Parent = folder

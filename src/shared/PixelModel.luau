@@ -17,7 +17,7 @@ local function animateRainbow(p: BasePart, hue: number)
 end
 
 -- cf is the bottom centre of the sprite; it faces cf.LookVector.
-local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number): (Model, { Part })
+local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number, columns: number): (Model, { Part })
 	local model = Instance.new("Model")
 	local parts = {}
 	for i, cell in cells do
@@ -31,7 +31,7 @@ local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number): (M
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.Size = Vector3.new(cell.width * size, size, size)
 		-- Mirrored on X so the sprite reads left to right from the front.
-		p.CFrame = cf * CFrame.new(-(cell.x + (cell.width - 1) / 2 - 4.5) * size, (cell.y - 0.5) * size, 0)
+		p.CFrame = cf * CFrame.new(-(cell.x + (cell.width - 1) / 2 - (columns + 1) / 2) * size, (cell.y - 0.5) * size, 0)
 		p.Color = Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
 		p.Material = Enum.Material.SmoothPlastic
 		p.Parent = model
@@ -41,14 +41,15 @@ local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number): (M
 end
 
 function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean): Model
-	local cells = Sprites.cells(species, tier, merge)
-	local model, parts = buildCells(cells, cf, size)
+	local cells, columns, rows = Sprites.cells(species, tier, merge)
+	local model, parts = buildCells(cells, cf, size, columns)
+	model.WorldPivot = cf
 	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
 	for i, cell in cells do
-		if tier >= 6 and cell.outline then
+		if cell.outline then
 			parts[i].Material = Enum.Material.Neon
 			if tier == 7 then
-				animateRainbow(parts[i], cell.y / 8)
+				animateRainbow(parts[i], cell.y / rows)
 			end
 		end
 	end
@@ -58,7 +59,7 @@ end
 -- A throwable Bit, centred on cf. For Bits, cell.outline marks the glowing pixels.
 function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	local cells = BitArt.cells(bit)
-	local model, parts = buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size)
+	local model, parts = buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size, 8)
 	model.Name = Config.Bits[bit].name
 	model.WorldPivot = cf
 	for i, cell in cells do
@@ -72,22 +73,10 @@ function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	return model
 end
 
--- Upgrades (or downgrades) the graphics of an unmerged model in place.
-function PixelModel.setTier(parts: { BasePart }, species: number, tier: number)
-	for i, cell in Sprites.cells(species, tier, false) do
-		local p = parts[i]
-		p.Color = Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
-		p.Material = if tier >= 6 and cell.outline then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		if tier == 7 and cell.outline then
-			animateRainbow(p, cell.y / 8)
-		end
-	end
-end
-
-function PixelModel.label(parent: Instance, adornee: BasePart, title: string, sub: string, color: Color3, offset: number): BillboardGui
+function PixelModel.label(parent: Instance, adornee: BasePart, title: string, sub: string, color: Color3, offset: Vector3): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromScale(7, 2.2)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, offset, 0)
+	gui.StudsOffsetWorldSpace = offset
 	gui.MaxDistance = 160
 	gui.Adornee = adornee
 	for i, text in { title, sub } do

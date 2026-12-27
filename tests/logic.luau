@@ -3,14 +3,7 @@ local Sprites = require("../src/shared/Sprites")
 local Logic = require("../src/shared/Logic")
 -- sprites
 for i, sp in Sprites.List do
-	assert(sp.zone == math.ceil(i / 2), sp.name)
-	assert(#sp.rows == 8, sp.name)
-	for _, r in sp.rows do assert(#r == 8 and not r:find("[^%.#abwe]"), sp.name .. " " .. r) end
-	for t = 1, #Config.Tiers do
-		local w = 0
-		for _, c in Sprites.cells(i, t, true) do w += c.width end
-		assert(w == #Sprites.cells(i, t, false))
-	end
+	assert(Config.Zones[sp.zone], sp.name) -- drawings are checked in art.luau
 end
 -- every Bit has complete art
 local BitArt = require("../src/shared/BitArt")
@@ -34,6 +27,12 @@ local n, seen = 200000, {}
 for i = 1, 7 do seen[i] = 0 end
 for _ = 1, n do local sp, t = Logic.roll(math.random, 3, 1, 1); assert(Sprites.List[sp].zone == 3); seen[t] += 1 end
 for i, o in Logic.odds(1) do assert(math.abs(seen[i] / n - o) < 0.006, "tier " .. i) end
+-- species within a zone follow SPECIES_CHANCE, and every one can appear
+local species = {}
+for _ = 1, n do local sp = Logic.roll(math.random, 3, 1, 1); species[sp] = (species[sp] or 0) + 1 end
+local k = 0
+for id, sp in Sprites.List do if sp.zone == 3 then k += 1; assert(math.abs(species[id] / n - Config.SPECIES_CHANCE[k]) < 0.006, sp.name) end end
+assert(k == 3)
 -- distance
 assert(Logic.zoneAt(Logic.distance(10, 1)) == 1)
 assert(Logic.zoneAt(Logic.distance(1e30, 1)) == 8)

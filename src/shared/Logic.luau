@@ -134,8 +134,18 @@ function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: num
 			table.insert(choices, id)
 		end
 	end
-	-- first species in a zone is the common one (65%)
-	local species = if #choices < 2 or rand() < 0.65 then choices[1] else choices[2]
+	-- Creatures are listed from common to uncommon within a zone.
+	local species = choices[1]
+	local which = rand()
+	for i, chance in Config.SPECIES_CHANCE do
+		if choices[i] then
+			species = choices[i]
+		end
+		which -= chance
+		if which < 0 then
+			break
+		end
+	end
 	return species, math.max(tier, minTier)
 end
 

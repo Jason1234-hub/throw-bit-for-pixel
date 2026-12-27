@@ -227,6 +227,7 @@ end
 
 local indexPanel = panel("PIXEL INDEX")
 local indexTier = 1
+local indexDraw = 0
 local indexInfo = label(indexPanel, UDim2.new(1, -30, 0, 26), UDim2.fromOffset(15, 446), "", 18, WHITE)
 local grid = frame(indexPanel, UDim2.fromOffset(630, 340), UDim2.fromOffset(15, 100), DARK)
 local function drawIndex()
@@ -234,21 +235,39 @@ local function drawIndex()
 	if not st then
 		return
 	end
+	indexDraw += 1
+	local mine = indexDraw
 	grid:ClearAllChildren()
-	for id, sp in Sprites.List do
-		local col, row = (id - 1) % 8, math.floor((id - 1) / 8)
-		local card = frame(grid, UDim2.fromOffset(74, 160), UDim2.fromOffset(col * 79, row * 170), PANEL)
-		local found = st.index[Logic.key(id, indexTier)] == true
-		for _, cell in Sprites.cells(id, indexTier, true) do
-			frame(
-				card, UDim2.fromOffset(cell.width * 8, 8), UDim2.fromOffset(5 + (cell.x - 1) * 8, 10 + (8 - cell.y) * 8),
-				if found then Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b)) else Color3.new(0, 0, 0)
-			)
+	task.spawn(function()
+		for id, sp in Sprites.List do
+			local col, row = (id - 1) % 8, math.floor((id - 1) / 8)
+			local card = frame(grid, UDim2.fromOffset(74, 108), UDim2.fromOffset(col * 79, row * 113), PANEL)
+			local found = st.index[Logic.key(id, indexTier)] == true
+			local cells, columns, rows
+			if found then
+				cells, columns, rows = Sprites.cells(id, indexTier, true)
+			else
+				cells, columns, rows = Sprites.silhouette(id, indexTier)
+			end
+			local px = math.max(2, math.min(6, 70 // columns, 60 // rows))
+			local left, bottom = (74 - columns * px) // 2, 6 + (60 + rows * px) // 2
+			for _, cell in cells do
+				frame(
+					card, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
+					Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
+				)
+			end
+			label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if found then sp.name else "???", 12, WHITE)
+			local count = st.inv[Logic.key(id, indexTier)] or 0
+			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 11, GREEN)
+			if id % 4 == 0 then -- spread the work so phones do not stutter
+				task.wait()
+				if indexDraw ~= mine then
+					return -- another tab was opened
+				end
+			end
 		end
-		label(card, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 80), if found then sp.name else "???", 13, WHITE)
-		local count = st.inv[Logic.key(id, indexTier)] or 0
-		label(card, UDim2.new(1, 0, 0, 40), UDim2.fromOffset(0, 112), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 13, GREEN)
-	end
+	end)
 	local total = 0
 	for _ in st.index do
 		total += 1
@@ -438,6 +457,14 @@ local function freeCamera()
 	end
 end
 
+-- Creatures are drawn at this many studs per pixel in the reveal, so they grow as they evolve.
+local REVEAL_PIXEL = 0.8
+-- Camera close enough to fill the view, far enough to fit wings and crowns.
+local function revealShot(focus: Vector3, columns: number, rows: number): CFrame
+	local distance = 9 + math.max(columns * 0.55, rows) * REVEAL_PIXEL * 1.1
+	return CFrame.lookAt(focus + Vector3.new(0, 3, -distance), focus + Vector3.new(0, 1.5, 0))
+end
+
 local function zoneColors(zone: number): { Color3 }
 	return { PixelModel.rgb(Config.Zones[zone].ground), PixelModel.rgb(Config.Zones[zone].accent) }
 end
@@ -548,12 +575,10 @@ local function playThrow(who: Player, fx: Fx)
 
 	-- Loose pixels fly together into the creature, in 1-Bit graphics.
 	local facing = CFrame.lookAt(to, to - Vector3.zAxis)
-	local model = PixelModel.build(fx.species, 1, facing, 1.2, false)
-	local parts: { BasePart } = {}
+	local model = PixelModel.build(fx.species, 1, facing, REVEAL_PIXEL, false)
 	local rng = Random.new()
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") then
-			table.insert(parts, part)
 			local goalCFrame = part.CFrame
 			part.CFrame = CFrame.new(to + Vector3.new(rng:NextNumber(-16, 16), rng:NextNumber(1, 20), rng:NextNumber(-8, 8)))
 				* CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0)
@@ -567,7 +592,7 @@ local function playThrow(who: Player, fx: Fx)
 	if mine then
 		revealSub.Text = ""
 		camera.FieldOfView = BASE_FOV
-		shot = CFrame.lookAt(focus + Vector3.new(0, 4, -20), focus)
+		shot = revealShot(focus, 8, 8)
 		for i = 0, 6 do -- pixels clicking into place
 			task.delay(0.12 + i * 0.09, function()
 				Sfx.play("snap", i * 2)
@@ -576,7 +601,7 @@ local function playThrow(who: Player, fx: Fx)
 	end
 	task.wait(0.8)
 
-	-- The graphics upgrade tier by tier until they reach the real rarity.
+	-- The creature evolves tier by tier, changing shape, until it reaches its real rarity.
 	local step = Logic.climbStep(fx.tier)
 	if mine then
 		if fx.tier >= 5 then
@@ -589,16 +614,22 @@ local function playThrow(who: Player, fx: Fx)
 	end
 	for t = 2, fx.tier do
 		task.wait(step)
-		PixelModel.setTier(parts, fx.species, t)
+		model:Destroy()
+		model = PixelModel.build(fx.species, t, facing, REVEAL_PIXEL, true)
+		model.Parent = fxFolder
+		task.spawn(Juice.popModel, model)
 		if mine then
 			local color = PixelModel.rgb(Config.Tiers[t].color)
+			local _, columns, rows = Sprites.cells(fx.species, t, true)
+			focus = to + Vector3.new(0, rows * REVEAL_PIXEL / 2 + 1, 0)
 			revealTop.Text = Config.Tiers[t].name
 			revealTop.TextColor3 = color
 			Juice.punch(revealTop, 1.2 + t * 0.1)
 			Juice.shockwave(to, color, 12 + t * 5)
+			Juice.burst(focus, { color, WHITE }, 5, 22, 0.8, true)
 			Juice.shake(t * 0.1)
 			Sfx.play("ping", ({ -7, -3, 0, 5, 9, 12, 17 })[t])
-			shot = CFrame.lookAt(focus + Vector3.new(0, 4, -20 + t * 0.8), focus) -- creep closer
+			shot = revealShot(focus, columns, rows)
 		end
 	end
 
@@ -682,6 +713,7 @@ end)
 ---------------------------------------------------------------- Every frame
 local shownCash = 0
 local lastSide = false
+local rainbowAt = 0
 RunService.RenderStepped:Connect(function(dt)
 	if aiming then
 		local position = markerPosition()
@@ -700,6 +732,10 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		cashLabel.Text = "$" .. Logic.short(math.floor(shownCash))
 	end
+	if os.clock() < rainbowAt then -- 15 times a second is plenty
+		return
+	end
+	rainbowAt = os.clock() + 1 / 15
 	for _, part in CollectionService:GetTagged("RainbowPixel") do
 		if part:IsA("BasePart") then
 			local hue = (part:GetAttribute("Hue") :: number?) or 0

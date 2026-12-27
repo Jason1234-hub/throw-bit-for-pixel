@@ -82,6 +82,19 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
+-- Springs a freshly built model from big to normal size.
+function Juice.popModel(model: Model)
+	local start = os.clock()
+	while model.Parent do
+		local t = math.min((os.clock() - start) / 0.14, 1)
+		model:ScaleTo(1.3 - 0.3 * t)
+		if t >= 1 then
+			return
+		end
+		RunService.RenderStepped:Wait()
+	end
+end
+
 -- Flat square ring of light spreading over the ground.
 function Juice.shockwave(at: Vector3, color: Color3, width: number)
 	local p = voxel(1, color, at + Vector3.new(0, 0.4, 0), true)
