@@ -28,13 +28,13 @@ Config.PASS_2X_POWER = 0
 
 -- Each zone needs about 10x the Throw Power of the previous one.
 Config.Zones = {
-	{ name = "Grass Grid", ground = { 106, 190, 48 }, accent = { 55, 148, 110 }, base = 1 },
-	{ name = "Sandy Sectors", ground = { 238, 195, 154 }, accent = { 217, 160, 102 }, base = 6 },
-	{ name = "Frozen Cache", ground = { 203, 219, 252 }, accent = { 99, 155, 255 }, base = 36 },
-	{ name = "Lava Kernel", ground = { 90, 45, 50 }, accent = { 255, 106, 38 }, base = 216 },
+	{ name = "Grass Grid", ground = { 88, 162, 60 }, accent = { 55, 148, 110 }, base = 1 },
+	{ name = "Sandy Sectors", ground = { 216, 172, 112 }, accent = { 217, 160, 102 }, base = 6 },
+	{ name = "Frozen Cache", ground = { 196, 216, 244 }, accent = { 99, 155, 255 }, base = 36 },
+	{ name = "Lava Kernel", ground = { 58, 36, 42 }, accent = { 255, 106, 38 }, base = 216 },
 	{ name = "Neon Arcade", ground = { 45, 35, 90 }, accent = { 255, 70, 200 }, base = 1300 },
 	{ name = "Glitch Swamp", ground = { 50, 70, 45 }, accent = { 120, 255, 80 }, base = 7800 },
-	{ name = "Cloud Server", ground = { 235, 245, 255 }, accent = { 120, 200, 255 }, base = 47000 },
+	{ name = "Cloud Server", ground = { 212, 228, 248 }, accent = { 120, 200, 255 }, base = 47000 },
 	{ name = "Void Buffer", ground = { 18, 14, 32 }, accent = { 150, 80, 255 }, base = 280000 },
 } :: { Zone }
 

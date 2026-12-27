@@ -19,6 +19,8 @@ local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
 local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
 local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
+local Ambience = require(script.Parent:WaitForChild("Ambience"))
+local Detail = require(script.Parent:WaitForChild("Detail"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ThrowRemote = Remotes:WaitForChild("Throw") :: RemoteEvent
 local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
@@ -786,4 +788,6 @@ RunService:BindToRenderStep("ThrowCamera", Enum.RenderPriority.Camera.Value + 1,
 end)
 
 Sfx.start()
+Ambience.start()
 ActionRemote:FireServer("ready")
+Detail.start()

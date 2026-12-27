@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Layout = require(Shared.Layout)
 local PixelModel = require(Shared.PixelModel)
+local Scenery = require(script.Parent.Scenery)
 
 local World = {}
 
@@ -49,28 +50,14 @@ local ownerSigns: { TextLabel } = {}
 local pens: { Folder } = {}
 
 function World.build()
-	local rng = Random.new(8) -- fixed seed: same map every time
 	local width = Layout.PLOTS * Layout.PLOT_WIDTH
 	for i, zone in Config.Zones do
 		local ground, accent = PixelModel.rgb(zone.ground), PixelModel.rgb(zone.accent)
 		local z = (i - 0.5) * Config.ZONE_LENGTH
 		local base = block(Vector3.new(width, 4, Config.ZONE_LENGTH), Vector3.new(0, -2, z), ground, root)
-		sign(base, "ZoneSign", zone.name, accent, UDim2.fromScale(70, 12), 34, 700)
+		sign(base, "ZoneSign", zone.name, accent, UDim2.fromScale(70, 12), 34, 230) -- short range, so far signs do not pile up
 		block(Vector3.new(width, 0.3, 2), Vector3.new(0, 0.1, (i - 1) * Config.ZONE_LENGTH + 1), accent, root, Enum.Material.Neon)
-		for _ = 1, 45 do -- pixel tiles
-			local s = rng:NextInteger(1, 3) * 4
-			block(
-				Vector3.new(s, 0.2, s),
-				Vector3.new(rng:NextInteger(-42, 42) * 4, 0.1, z + rng:NextInteger(-10, 10) * 4),
-				ground:Lerp(accent, rng:NextNumber(0.1, 0.35)), root
-			)
-		end
-		for side = -1, 1, 2 do -- voxel hills along both edges
-			for k = 0, 9 do
-				local h = rng:NextInteger(2, 7) * 4
-				block(Vector3.new(12, h, 10), Vector3.new(side * (width / 2 + 6), h / 2 - 4, z - 45 + k * 10), ground:Lerp(accent, k % 2 * 0.4), root)
-			end
-		end
+		Scenery.build(i, root)
 	end
 	for plot = 1, Layout.PLOTS do
 		local x = Layout.laneX(plot)
