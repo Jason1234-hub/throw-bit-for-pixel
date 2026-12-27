@@ -110,7 +110,7 @@ local function drawPen(s: Session)
 					model, anchor,
 					tier.name .. " " .. Sprites.List[entry.species].name,
 					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color),
-					base.Position + Vector3.new(0, rows * size + 1.3, 0) - anchor.Position
+					base.Position + Vector3.new(0, rows * size + 1.3, 0)
 				)
 				model.Name = "Slot" .. slot
 				model.Parent = folder

@@ -860,12 +860,17 @@ function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	return model
 end
 
-function PixelModel.label(parent: Instance, adornee: BasePart, title: string, sub: string, color: Color3, offset: Vector3): BillboardGui
+-- Floats text at a world position; it moves along with part. An attachment is used because
+-- billboard offsets turn with the part, which put labels on the wrong side of rack creatures.
+function PixelModel.label(parent: Instance, part: BasePart, title: string, sub: string, color: Color3, at: Vector3): BillboardGui
+	local spot = Instance.new("Attachment")
+	spot.Name = "LabelSpot"
+	spot.Position = part.CFrame:PointToObjectSpace(at)
+	spot.Parent = part
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromScale(7, 2.2)
-	gui.StudsOffsetWorldSpace = offset
 	gui.MaxDistance = 160
-	gui.Adornee = adornee
+	gui.Adornee = spot
 	for i, text in { title, sub } do
 		local t = Instance.new("TextLabel")
 		t.BackgroundTransparency = 1
@@ -1382,7 +1387,7 @@ local function drawPen(s: Session)
 					model, anchor,
 					tier.name .. " " .. Sprites.List[entry.species].name,
 					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color),
-					base.Position + Vector3.new(0, rows * size + 1.3, 0) - anchor.Position
+					base.Position + Vector3.new(0, rows * size + 1.3, 0)
 				)
 				model.Name = "Slot" .. slot
 				model.Parent = folder
@@ -2130,7 +2135,7 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local state: Logic.State? = nil
 local myPlot = 0
-local revealing = false -- hides numbers that would spoil the reveal
+local revealing = false -- while true, new state waits so nothing spoils the reveal
 
 local DARK = Color3.fromRGB(28, 28, 46)
 local PANEL = Color3.fromRGB(44, 44, 70)
@@ -2214,8 +2219,9 @@ local cashLabel = label(gui, UDim2.fromOffset(420, 40), UDim2.new(0.5, -210, 0, 
 local infoLabel = label(gui, UDim2.fromOffset(520, 24), UDim2.new(0.5, -260, 0, 48), "", 18, WHITE)
 local goalLabel = label(gui, UDim2.fromOffset(560, 44), UDim2.new(0.5, -280, 0, 76), "", 20, YELLOW)
 local noticeLabel = label(gui, UDim2.fromOffset(700, 60), UDim2.new(0.5, -350, 0.24, 0), "", 26, WHITE)
-local revealTop = label(gui, UDim2.fromOffset(800, 60), UDim2.new(0.5, -400, 0.32, 0), "", 48, WHITE)
-local revealSub = label(gui, UDim2.fromOffset(800, 40), UDim2.new(0.5, -400, 0.32, 60), "", 26, WHITE)
+-- These take the goal's place during a throw, so they never cover the creature.
+local revealTop = label(gui, UDim2.fromOffset(800, 60), UDim2.new(0.5, -400, 0, 72), "", 48, WHITE)
+local revealSub = label(gui, UDim2.fromOffset(800, 40), UDim2.new(0.5, -400, 0, 128), "", 26, WHITE)
 
 local noticeId = 0
 local function notice(text: string)
@@ -2440,26 +2446,21 @@ local function goal(st: Logic.State): string
 end
 
 local shownIncome = 0
-StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number)
+local function applyState(st: Logic.State, income: number, plot: number)
 	local gained = if state then st.power - state.power else 0
 	state = st
 	myPlot = plot
-	if not revealing then
-		if income > shownIncome and shownIncome > 0 then
-			Juice.punch(infoLabel, 1.35)
-		end
-		shownIncome = income
+	if income > shownIncome and shownIncome > 0 then
+		Juice.punch(infoLabel, 1.35)
 	end
+	shownIncome = income
 	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power))
 	local character = player.Character
-	if gained > 0 and character and not revealing then -- training on the pad
+	if gained > 0 and character then -- training on the pad
 		local at = character:GetPivot().Position
 		Juice.floatText(at + Vector3.new(0, 3, 0), "+" .. Logic.short(math.max(1, math.floor(gained))) .. " POWER", YELLOW)
 		Juice.burst(at, { YELLOW, Color3.fromRGB(255, 90, 60) }, 5, 20, 0.5, true)
 		Sfx.play("ping", -12, 0.35)
-	end
-	if revealing then
-		return
 	end
 	goalLabel.Text = goal(st)
 	local value, count = Logic.sellValue(st)
@@ -2484,7 +2485,27 @@ StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot
 		table.insert(parts, Config.Tiers[i].name .. " " .. string.format("%.3g", chance * 100) .. "%")
 	end
 	oddsLabel.Text = "Your odds:  " .. table.concat(parts, "   ")
+end
+
+-- The server counts a new pixel as soon as it is thrown. Cash and the index would give it
+-- away mid-air, so the latest state is kept here until the reveal is over.
+local waiting: { st: Logic.State, income: number, plot: number }? = nil
+StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number)
+	if revealing then
+		waiting = { st = st, income = income, plot = plot }
+	else
+		applyState(st, income, plot)
+	end
 end)
+local function setRevealing(on: boolean)
+	revealing = on
+	goalLabel.Visible = not on
+	local latest = waiting
+	if not on and latest then
+		waiting = nil
+		applyState(latest.st, latest.income, latest.plot)
+	end
+end
 
 ---------------------------------------------------------------- Timing meter
 local meter = frame(gui, UDim2.fromOffset(440, 34), UDim2.new(0.5, -220, 1, -150), Color3.fromRGB(220, 60, 70))
@@ -2669,7 +2690,7 @@ local function playThrow(who: Player, fx: Fx)
 	local to = Layout.landing(fx.plot, fx.studs, fx.sideways)
 	local reveal = Logic.revealTime(fx.tier)
 	if mine then
-		revealing = true
+		setRevealing(true)
 		lockedUntil = os.clock() + Config.WINDUP_SECONDS + fx.flight + reveal
 		streak = if fx.perfect then streak + 1 else 0
 		if fx.perfect then
@@ -2788,8 +2809,8 @@ local function playThrow(who: Player, fx: Fx)
 		Sfx.play("sweep")
 		revealTop.Text = ""
 		revealSub.Text = ""
-		revealing = false
 		freeCamera()
+		setRevealing(false)
 	end
 end
 FxRemote.OnClientEvent:Connect(playThrow)

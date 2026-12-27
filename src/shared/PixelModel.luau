@@ -73,12 +73,17 @@ function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	return model
 end
 
-function PixelModel.label(parent: Instance, adornee: BasePart, title: string, sub: string, color: Color3, offset: Vector3): BillboardGui
+-- Floats text at a world position; it moves along with part. An attachment is used because
+-- billboard offsets turn with the part, which put labels on the wrong side of rack creatures.
+function PixelModel.label(parent: Instance, part: BasePart, title: string, sub: string, color: Color3, at: Vector3): BillboardGui
+	local spot = Instance.new("Attachment")
+	spot.Name = "LabelSpot"
+	spot.Position = part.CFrame:PointToObjectSpace(at)
+	spot.Parent = part
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromScale(7, 2.2)
-	gui.StudsOffsetWorldSpace = offset
 	gui.MaxDistance = 160
-	gui.Adornee = adornee
+	gui.Adornee = spot
 	for i, text in { title, sub } do
 		local t = Instance.new("TextLabel")
 		t.BackgroundTransparency = 1
