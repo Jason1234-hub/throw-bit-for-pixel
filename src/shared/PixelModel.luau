@@ -17,7 +17,7 @@ local function animateRainbow(p: BasePart, hue: number)
 end
 
 -- cf is the bottom centre of the sprite; it faces cf.LookVector.
-local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number, columns: number): (Model, { Part })
+function PixelModel.buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number, columns: number): (Model, { Part })
 	local model = Instance.new("Model")
 	local parts = {}
 	for i, cell in cells do
@@ -42,7 +42,7 @@ end
 
 function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean): Model
 	local cells, columns, rows = Sprites.cells(species, tier, merge)
-	local model, parts = buildCells(cells, cf, size, columns)
+	local model, parts = PixelModel.buildCells(cells, cf, size, columns)
 	model.WorldPivot = cf
 	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
 	for i, cell in cells do
@@ -59,7 +59,7 @@ end
 -- A throwable Bit, centred on cf. For Bits, cell.outline marks the glowing pixels.
 function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	local cells = BitArt.cells(bit)
-	local model, parts = buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size, 8)
+	local model, parts = PixelModel.buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size, 8)
 	model.Name = Config.Bits[bit].name
 	model.WorldPivot = cf
 	for i, cell in cells do

@@ -151,7 +151,7 @@ export type Tier = { name: string, weight: number, mult: number, color: { number
 export type Bit = { name: string, cost: number, luck: number, color: { number } }
 export type Trainer = { name: string, cost: number, gain: number }
 
-Config.ZONE_LENGTH = 100 -- studs
+Config.ZONE_LENGTH = 200 -- studs; only changes how big the map is, not the power needed
 Config.START_POWER = 10
 Config.START_SLOTS = 4
 Config.MAX_SLOTS = 12
@@ -586,7 +586,7 @@ function Logic.incomeOf(species: number, tier: number): number
 	return Config.Zones[sp.zone].base * sp.mult * Config.Tiers[tier].mult
 end
 
--- Distance is logarithmic: 10x the power = one zone (100 studs) further.
+-- Distance is logarithmic: 10x the power = one zone further.
 function Logic.distance(power: number, accuracy: number): number
 	local mult = 0.25 + 0.75 * math.clamp(accuracy, 0, 1)
 	if accuracy >= Config.PERFECT then
@@ -601,7 +601,7 @@ function Logic.zoneAt(studs: number): number
 end
 
 function Logic.flightTime(studs: number): number
-	return 1.1 + studs / 450
+	return 1.1 + studs / Config.ZONE_LENGTH / 4.5 -- the same time per zone however long zones are
 end
 
 -- Rarer pixels take longer: the graphics upgrade one tier at a time.
@@ -804,7 +804,7 @@ local function animateRainbow(p: BasePart, hue: number)
 end
 
 -- cf is the bottom centre of the sprite; it faces cf.LookVector.
-local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number, columns: number): (Model, { Part })
+function PixelModel.buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number, columns: number): (Model, { Part })
 	local model = Instance.new("Model")
 	local parts = {}
 	for i, cell in cells do
@@ -829,7 +829,7 @@ end
 
 function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean): Model
 	local cells, columns, rows = Sprites.cells(species, tier, merge)
-	local model, parts = buildCells(cells, cf, size, columns)
+	local model, parts = PixelModel.buildCells(cells, cf, size, columns)
 	model.WorldPivot = cf
 	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
 	for i, cell in cells do
@@ -846,7 +846,7 @@ end
 -- A throwable Bit, centred on cf. For Bits, cell.outline marks the glowing pixels.
 function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
 	local cells = BitArt.cells(bit)
-	local model, parts = buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size, 8)
+	local model, parts = PixelModel.buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size, 8)
 	model.Name = Config.Bits[bit].name
 	model.WorldPivot = cf
 	for i, cell in cells do
@@ -2209,11 +2209,11 @@ local function skyscraper(put: Put, rng: Random, k: number)
 	end
 end
 local function arcadeGrid(put: Put) -- glowing lines across the whole floor
-	for i = 1, 4 do
-		put(Layout.PLOTS * Layout.PLOT_WIDTH, 0.25, 0.6, 0, 0, i * 20 - 50, if i % 2 == 0 then CYAN else MAGENTA, "neon")
+	for i = 1, Config.ZONE_LENGTH // 20 - 1 do
+		put(Layout.PLOTS * Layout.PLOT_WIDTH, 0.25, 0.6, 0, 0, i * 20 - Config.ZONE_LENGTH / 2, if i % 2 == 0 then CYAN else MAGENTA, "neon")
 	end
 	for i = 0, Layout.PLOTS do
-		put(0.6, 0.3, 96, (i - Layout.PLOTS / 2) * Layout.PLOT_WIDTH, 0, 1, rgb(140, 90, 255), "neon")
+		put(0.6, 0.3, Config.ZONE_LENGTH - 4, (i - Layout.PLOTS / 2) * Layout.PLOT_WIDTH, 0, 1, rgb(140, 90, 255), "neon")
 	end
 end
 
@@ -2508,15 +2508,16 @@ local function shard(put: Put, rng: Random, k: number)
 end
 -- The end of the world: a giant portal hanging among pixel stars.
 local function endOfWorld(put: Put, rng: Random)
-	local width = Layout.PLOTS * Layout.PLOT_WIDTH + 60
-	for _ = 1, 70 do
-		local s = pick(rng, { 0.8, 1.2, 1.8 })
-		put(s, s, 0.6, rng:NextNumber(-width / 2, width / 2), rng:NextNumber(8, 100), 62.6, pick(rng, { STAR, VIOLET, CYAN }), "neon")
+	local width = Layout.PLOTS * Layout.PLOT_WIDTH + 160
+	local back = Config.ZONE_LENGTH / 2 + 12
+	for _ = 1, 100 do
+		local s = pick(rng, { 1.2, 1.8, 2.6 })
+		put(s, s, 0.6, rng:NextNumber(-width / 2, width / 2), rng:NextNumber(8, 170), back + 0.6, pick(rng, { STAR, VIOLET, CYAN }), "neon")
 	end
 	for i, ring in { VIOLET, rgb(110, 60, 220), rgb(60, 34, 140), rgb(8, 5, 16) } do
-		local s = 62 - i * 9
-		put(s, s * 0.62, 0.6, 0, 40 - s * 0.31, 62.4 - i * 0.5, ring, if i < 4 then "neon" else nil)
-		put(s * 0.62, s, 0.6, 0, 40 - s * 0.5, 62.3 - i * 0.5, ring, if i < 4 then "neon" else nil)
+		local s = 112 - i * 16
+		put(s, s * 0.62, 0.6, 0, 66 - s * 0.31, back + 0.4 - i * 0.5, ring, if i < 4 then "neon" else nil)
+		put(s * 0.62, s, 0.6, 0, 66 - s * 0.5, back + 0.3 - i * 0.5, ring, if i < 4 then "neon" else nil)
 	end
 end
 
@@ -2533,8 +2534,11 @@ local THEMES: { Theme } = {
 }
 
 -- Gives back a Put that builds around one spot.
-local function builder(parent: Instance, spot: CFrame): Put
+-- scale enlarges the whole prop.
+local function builder(parent: Instance, spot: CFrame, scale: number?): Put
+	local k = scale or 1
 	return function(sx, sy, sz, x, y, z, color, look)
+		sx, sy, sz, x, y, z = sx * k, sy * k, sz * k, x * k, y * k, z * k
 		local p = Instance.new("Part")
 		local big = math.min(sx, sz) >= 3 and sy >= 1.5
 		p.Anchored = true
@@ -2557,9 +2561,9 @@ local function builder(parent: Instance, spot: CFrame): Put
 	end
 end
 
--- Moves small and medium parts into folders, one of each per 25-stud slice.
+-- Moves small and medium parts into folders, one of each per 50-stud slice.
 -- Each client hides the far ones (see Detail.luau).
-local SLICE = 25
+local SLICE = 50
 local function splitDetails(folder: Folder)
 	local slices: { [string]: Folder } = {}
 	for _, p in folder:GetChildren() do
@@ -2591,6 +2595,10 @@ local function splitDetails(folder: Folder)
 	end
 end
 
+local TILE = 18 -- studs
+local PROP_GAP = 28 -- studs between props in a strip, roughly
+local SIDE_SLICE = 14 -- studs, roughly; the side walls are drawn 10 wide and enlarged to this
+
 function Scenery.build(zone: number, parent: Instance)
 	local theme = THEMES[zone]
 	local rng = Random.new(100 + zone) -- fixed seed: same map every time
@@ -2601,35 +2609,39 @@ function Scenery.build(zone: number, parent: Instance)
 
 	-- Floor tiles sit on a grid, so two never overlap and flicker. Noise groups the colours into patches.
 	local floor = builder(folder, CFrame.identity)
-	for i = 0, half * 2 / 12 - 1 do
-		for j = 0, 7 do
+	for i = 0, half * 2 / TILE - 1 do
+		for j = 0, (Config.ZONE_LENGTH - 2) // TILE - 1 do
 			if rng:NextNumber() < theme.tileChance then
 				local n = math.noise(i * 0.35, j * 0.35, zone * 7.3) + 0.5
 				local color = theme.tiles[math.clamp(math.floor(n * #theme.tiles) + 1, 1, #theme.tiles)]
 				local glows = color == LAVA or color == VIOLET
-				local size = if glows then 6 else 12
-				floor(size, 0.2, size, i * 12 + 6 - half, 0, start + 8 + j * 12, color, if glows then "neon" else theme.tileLook)
+				local size = if glows then 8 else TILE
+				floor(size, 0.2, size, (i + 0.5) * TILE - half, 0, start + 2 + (j + 0.5) * TILE, color, if glows then "neon" else theme.tileLook)
 			end
 		end
 	end
 
-	-- Props: four per strip between lanes. Neighbouring strips are staggered.
+	-- Props in the strips between lanes. Neighbouring strips are staggered.
 	local step = 0
+	local perStrip = Config.ZONE_LENGTH // PROP_GAP
 	for lane = 1, Layout.PLOTS - 1 do
 		local x = (Layout.laneX(lane) + Layout.laneX(lane + 1)) / 2
-		for j = 0, 3 do
+		for j = 0, perStrip - 1 do
 			step += 1
-			local z = start + 14 + j * 23 + lane % 2 * 5
+			local z = start + 12 + j * Config.ZONE_LENGTH / perStrip + lane % 2 * 5
 			local spot = CFrame.new(x + rng:NextNumber(-1.5, 1.5), 0, z)
 			theme.props[(step + lane) % #theme.props + 1](builder(folder, spot), rng)
 		end
 	end
 
+	local slices = Config.ZONE_LENGTH // SIDE_SLICE
+	local scale = Config.ZONE_LENGTH / slices / 10
 	for side = -1, 1, 2 do
-		for k = 0, 9 do
+		for i = 0, slices - 1 do
+			local k = (i + (if side > 0 then 5 else 0)) % 10 -- so the two sides do not mirror each other
 			-- Turned so that +X always points at the field.
-			local spot = CFrame.new(side * (half + 7), 0, start + 5 + k * 10) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
-			theme.edge(builder(folder, spot), rng, k)
+			local spot = CFrame.new(side * (half + 7 * scale), 0, start + (i + 0.5) * 10 * scale) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
+			theme.edge(builder(folder, spot, scale), rng, k)
 		end
 	end
 	if theme.extra then
@@ -2703,7 +2715,7 @@ function World.build()
 		local ground, accent = PixelModel.rgb(zone.ground), PixelModel.rgb(zone.accent)
 		local z = (i - 0.5) * Config.ZONE_LENGTH
 		local base = block(Vector3.new(width, 4, Config.ZONE_LENGTH), Vector3.new(0, -2, z), ground, root)
-		sign(base, "ZoneSign", zone.name, accent, UDim2.fromScale(70, 12), 34, 230) -- short range, so far signs do not pile up
+		sign(base, "ZoneSign", zone.name, accent, UDim2.fromScale(84, 14.4), 40, 270) -- short range, so far signs do not pile up
 		block(Vector3.new(width, 0.3, 2), Vector3.new(0, 0.1, (i - 1) * Config.ZONE_LENGTH + 1), accent, root, Enum.Material.Neon)
 		Scenery.build(i, root)
 	end
@@ -2882,7 +2894,7 @@ return Ambience
             <string name="Name">Detail</string>
             <string name="Source"><![CDATA[--!strict
 -- Hides small scenery that is far from the camera, so phones have less to draw and move.
--- Scenery.luau puts small and medium parts in folders, one of each per 25-stud slice of the map.
+-- Scenery.luau puts small and medium parts in folders, one of each per 50-stud slice of the map.
 -- Large shapes always stay, so the view into the distance keeps its outline.
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
@@ -2898,7 +2910,7 @@ local MARGIN = 15 -- hide a little later than show, so a group at the limit does
 type Group = { kind: string, folder: Instance, home: Instance, z: number, shown: boolean }
 
 -- Phones and tablets. A phone still counts with a keyboard or gamepad paired; a touch laptop does not.
-local function isPhone(camera: Camera): boolean
+function Detail.isPhone(camera: Camera): boolean
 	local screen = camera.ViewportSize
 	return UserInputService.TouchEnabled and (not UserInputService.KeyboardEnabled or math.min(screen.X, screen.Y) < 600)
 end
@@ -2914,7 +2926,7 @@ function Detail.start()
 	end
 
 	RunService.Heartbeat:Connect(function()
-		local range = if isPhone(camera) then PHONE_RANGE else PC_RANGE
+		local range = if Detail.isPhone(camera) then PHONE_RANGE else PC_RANGE
 		local z = camera.CFrame.Position.Z
 		-- At most one group appears and one disappears per frame, nearest first, to keep long throws smooth.
 		local show: Group?, hide: Group?
@@ -2941,6 +2953,253 @@ function Detail.start()
 end
 
 return Detail
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="33">
+          <Properties>
+            <string name="Name">Critters</string>
+            <string name="Source"><![CDATA[--!strict
+-- Wild creatures that roam near the camera. Each zone has its own, taken from the creatures you can catch there.
+-- They are only for show, so every client runs its own few and the server does nothing.
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Layout = require(Shared:WaitForChild("Layout"))
+local PixelModel = require(Shared:WaitForChild("PixelModel"))
+local Sprites = require(Shared:WaitForChild("Sprites"))
+local Detail = require(script.Parent:WaitForChild("Detail"))
+
+local Critters = {}
+
+local PC_COUNT, PHONE_COUNT = 26, 12
+local AHEAD, BEHIND, ASIDE = 190, 20, 130 -- studs around the camera that are kept populated
+local PIXEL = 0.75 -- studs
+local LANE = 15 -- walkers stay this close to the middle of a lane, clear of the scenery
+
+local FLYERS: { [string]: boolean } = {}
+for _, name in {
+	"Buzzbit", "Emberbug", "Infernox", "Invadot", "Ghostick", "Oculag", "Toxibat", "Cumulo", "Wingling",
+	"Skydrake", "Twinklet", "Balloony", "Voidling", "Reaperror", "Astrobit", "Singulo", "Sunbyte",
+} do
+	FLYERS[name] = true
+end
+
+-- Everything but the rarest creature of each zone, which stays a surprise.
+local natives: { { number } } = {}
+for zone in Config.Zones do
+	natives[zone] = {}
+end
+for id, sp in Sprites.List do
+	table.insert(natives[sp.zone], id)
+end
+for _, ids in natives do
+	table.remove(ids)
+end
+
+type Critter = {
+	model: Model, root: BasePart, zone: number, flies: boolean,
+	x: number, y: number, z: number, goalX: number, goalZ: number,
+	lane: number, height: number, speed: number, phase: number, yaw: number,
+	born: number, restUntil: number, scared: boolean,
+}
+type Scare = { x: number, z: number, radius: number, ends: number }
+
+local rng = Random.new()
+local scares: { Scare } = {}
+
+-- Clears the ground around a spot, so nothing stands in front of a landing or a reveal.
+function Critters.scare(at: Vector3, seconds: number)
+	table.insert(scares, { x = at.X, z = at.Z, radius = 36, ends = os.clock() + seconds })
+end
+
+local templates: { [number]: Model } = {}
+local function template(id: number): Model
+	local ready = templates[id]
+	if ready then
+		return ready
+	end
+	local sp = Sprites.List[id]
+	local cells = Sprites.scan(sp.rows, true, function(ch, down)
+		local c = Sprites.color(sp, 5, ch, down)
+		if ch == "#" then -- softer outline than in the reveal, or small ones look black from afar
+			c = { c[1] + (sp.a[1] - c[1]) * 0.45, c[2] + (sp.a[2] - c[2]) * 0.45, c[3] + (sp.a[3] - c[3]) * 0.45 }
+		end
+		return c, false
+	end)
+	local model, parts = PixelModel.buildCells(cells, CFrame.identity, PIXEL, #sp.rows[1])
+	model.Name = "Wild " .. sp.name
+	-- Welded to one anchored part, so moving that part moves the whole creature.
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.one * 0.2
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanQuery = false
+	root.CanTouch = false
+	root.CastShadow = false
+	root.CFrame = CFrame.identity
+	for _, p in parts do
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1 = root, p
+		weld.C0 = p.CFrame
+		weld.Parent = p
+		p.Massless = true
+		p.Anchored = false
+	end
+	root.Parent = model
+	model.PrimaryPart = root
+	templates[id] = model
+	return model
+end
+
+local function scaredAt(x: number, z: number): Scare?
+	for _, s in scares do
+		if (x - s.x) ^ 2 + (z - s.z) ^ 2 < s.radius ^ 2 then
+			return s
+		end
+	end
+	return nil
+end
+
+local function zoneSpan(zone: number): (number, number)
+	return (zone - 1) * Config.ZONE_LENGTH + 8, zone * Config.ZONE_LENGTH - 6
+end
+
+local function wander(c: Critter)
+	local low, high = zoneSpan(c.zone)
+	c.goalZ = math.clamp(c.z + rng:NextNumber(-32, 32), low, high)
+	if c.flies then
+		local edge = Layout.PLOTS * Layout.PLOT_WIDTH / 2 - 10
+		c.goalX = math.clamp(c.x + rng:NextNumber(-55, 55), -edge, edge)
+	else
+		c.goalX = Layout.laneX(c.lane) + rng:NextNumber(-LANE, LANE)
+	end
+	c.scared = false
+	c.speed = if c.flies then rng:NextNumber(8, 14) else rng:NextNumber(5, 9)
+end
+
+local function spawn(folder: Folder, eye: Vector3, now: number): Critter?
+	local z = eye.Z + 25 + (AHEAD - 25) * rng:NextNumber() ^ 1.6 -- more of them close by
+	if z < 10 or z > #Config.Zones * Config.ZONE_LENGTH - 8 then
+		return nil
+	end
+	local zone = z // Config.ZONE_LENGTH + 1
+	local low, high = zoneSpan(zone)
+	z = math.clamp(z, low, high)
+	local lane = rng:NextInteger(1, Layout.PLOTS)
+	local x = Layout.laneX(lane) + rng:NextNumber(-LANE, LANE)
+	if math.abs(x - eye.X) > ASIDE or scaredAt(x, z) then
+		return nil
+	end
+	local id = natives[zone][rng:NextInteger(1, #natives[zone])]
+	local model = template(id):Clone()
+	local root = model.PrimaryPart :: BasePart
+	local flies = FLYERS[Sprites.List[id].name] == true
+	root.CFrame = CFrame.new(x, -20, z)
+	model.Parent = folder
+	local c: Critter = {
+		model = model, root = root, zone = zone, flies = flies,
+		x = x, y = 0, z = z, goalX = x, goalZ = z,
+		lane = lane, height = if flies then rng:NextNumber(5, 13) else 0.3, speed = 6, phase = rng:NextNumber(0, 6), yaw = 0,
+		born = now, restUntil = 0, scared = false,
+	}
+	wander(c)
+	return c
+end
+
+local function move(c: Critter, now: number, dt: number, still: boolean)
+	local danger = scaredAt(c.x, c.z)
+	if danger and not c.scared then
+		-- Run along the lane, away from the danger.
+		local low, high = zoneSpan(c.zone)
+		local way = if c.z >= danger.z then 1 else -1
+		if danger.z + way * danger.radius > high or danger.z + way * danger.radius < low then
+			way = -way
+		end
+		c.goalX, c.goalZ = c.x, math.clamp(danger.z + way * (danger.radius + 8), low, high)
+		c.scared, c.speed, c.restUntil = true, 60, 0
+	end
+	local dx, dz = c.goalX - c.x, c.goalZ - c.z
+	local left = math.sqrt(dx * dx + dz * dz)
+	local moving = now >= c.restUntil
+	if moving then
+		if left < 1 then
+			c.restUntil = now + (if c.flies then rng:NextNumber(0, 0.6) else rng:NextNumber(0.4, 2.5))
+			wander(c)
+		else
+			local step = math.min(c.speed * dt, left)
+			c.x += dx / left * step
+			c.z += dz / left * step
+		end
+	end
+	-- The drawings are flat, so they turn towards where they go but never edge-on to the player.
+	local turn = if moving and left > 1 then math.clamp(dx / left, -1, 1) * 0.7 else 0
+	c.yaw += (turn - c.yaw) * math.min(dt * 8, 1)
+	local lift, lean = 0, 0
+	if not still then
+		if c.flies then
+			lift = math.sin(now * 2.2 + c.phase) * 1.2
+			lean = math.sin(now * 5 + c.phase) * 0.1
+		elseif moving then
+			local beat = now * (if c.scared then 16 else 7) + c.phase
+			lift = math.abs(math.sin(beat)) * 1.5
+			lean = math.sin(beat) * 0.12
+		end
+	end
+	local rise = math.min((now - c.born) / 0.5, 1) -- pops up out of the ground
+	c.root.CFrame = CFrame.new(c.x, (c.height + 6) * rise - 6 + lift, c.z) * CFrame.Angles(0, -c.yaw, lean)
+end
+
+function Critters.start()
+	local camera = workspace.CurrentCamera
+	local folder = Instance.new("Folder")
+	folder.Name = "Critters"
+	folder.Parent = workspace
+	local all: { Critter } = {}
+	local nextSpawn = 0
+	RunService.Heartbeat:Connect(function(dt)
+		local now = os.clock()
+		local eye = camera.CFrame.Position
+		for i = #scares, 1, -1 do
+			if now > scares[i].ends then
+				table.remove(scares, i)
+			end
+		end
+		-- Wild creatures also keep out of the player's way.
+		local character = Players.LocalPlayer.Character
+		local body = character and character.PrimaryPart
+		if body and body.Position.Z > 0 then
+			table.insert(scares, { x = body.Position.X, z = body.Position.Z, radius = 9, ends = now })
+		end
+
+		local limit = if Detail.isPhone(camera) then PHONE_COUNT else PC_COUNT
+		for i = #all, 1, -1 do
+			local c = all[i]
+			local ahead = c.z - eye.Z
+			if i > limit or ahead < -BEHIND or ahead > AHEAD + 30 or math.abs(c.x - eye.X) > ASIDE + 20 then
+				c.model:Destroy()
+				all[i] = all[#all]
+				all[#all] = nil
+			else
+				move(c, now, dt, GuiService.ReducedMotionEnabled)
+			end
+		end
+		if #all < limit and now >= nextSpawn then
+			nextSpawn = now + 0.06
+			local c = spawn(folder, eye, now)
+			if c then
+				table.insert(all, c)
+			end
+		end
+	end)
+end
+
+return Critters
 ]]></string>
           </Properties>
         </Item>
@@ -3277,6 +3536,7 @@ local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
 local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Detail = require(script.Parent:WaitForChild("Detail"))
+local Critters = require(script.Parent:WaitForChild("Critters"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ThrowRemote = Remotes:WaitForChild("Throw") :: RemoteEvent
 local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
@@ -3785,7 +4045,7 @@ end
 local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	local colors = BitFlight.colors(fx.bit)
 	local flight = BitFlight.start(fx.bit, from, fxFolder, mine)
-	local height = 14 + fx.studs * 0.16
+	local height = 14 + fx.studs / Config.ZONE_LENGTH * 20
 	local start, last = os.clock(), os.clock()
 	local lastZone = 1
 	local cameraFrom = camera.CFrame
@@ -3854,6 +4114,7 @@ local function playThrow(who: Player, fx: Fx)
 			Sfx.jingle({ up, up + 4, up + 7 }, 0.06)
 		end
 	end
+	Critters.scare(to, Config.WINDUP_SECONDS + fx.flight + reveal)
 	ThrowAnim.throw(character)
 	local from = releasePoint(character, fx.plot)
 	showHeld(character, false)
@@ -4047,6 +4308,7 @@ Sfx.start()
 Ambience.start()
 ActionRemote:FireServer("ready")
 Detail.start()
+Critters.start()
 ]]></string>
           </Properties>
         </Item>

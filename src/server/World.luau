@@ -55,7 +55,7 @@ function World.build()
 		local ground, accent = PixelModel.rgb(zone.ground), PixelModel.rgb(zone.accent)
 		local z = (i - 0.5) * Config.ZONE_LENGTH
 		local base = block(Vector3.new(width, 4, Config.ZONE_LENGTH), Vector3.new(0, -2, z), ground, root)
-		sign(base, "ZoneSign", zone.name, accent, UDim2.fromScale(70, 12), 34, 230) -- short range, so far signs do not pile up
+		sign(base, "ZoneSign", zone.name, accent, UDim2.fromScale(84, 14.4), 40, 270) -- short range, so far signs do not pile up
 		block(Vector3.new(width, 0.3, 2), Vector3.new(0, 0.1, (i - 1) * Config.ZONE_LENGTH + 1), accent, root, Enum.Material.Neon)
 		Scenery.build(i, root)
 	end

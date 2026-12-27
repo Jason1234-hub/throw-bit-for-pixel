@@ -7,7 +7,7 @@ export type Tier = { name: string, weight: number, mult: number, color: { number
 export type Bit = { name: string, cost: number, luck: number, color: { number } }
 export type Trainer = { name: string, cost: number, gain: number }
 
-Config.ZONE_LENGTH = 100 -- studs
+Config.ZONE_LENGTH = 200 -- studs; only changes how big the map is, not the power needed
 Config.START_POWER = 10
 Config.START_SLOTS = 4
 Config.MAX_SLOTS = 12

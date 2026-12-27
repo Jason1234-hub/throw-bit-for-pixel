@@ -78,7 +78,7 @@ function Logic.incomeOf(species: number, tier: number): number
 	return Config.Zones[sp.zone].base * sp.mult * Config.Tiers[tier].mult
 end
 
--- Distance is logarithmic: 10x the power = one zone (100 studs) further.
+-- Distance is logarithmic: 10x the power = one zone further.
 function Logic.distance(power: number, accuracy: number): number
 	local mult = 0.25 + 0.75 * math.clamp(accuracy, 0, 1)
 	if accuracy >= Config.PERFECT then
@@ -93,7 +93,7 @@ function Logic.zoneAt(studs: number): number
 end
 
 function Logic.flightTime(studs: number): number
-	return 1.1 + studs / 450
+	return 1.1 + studs / Config.ZONE_LENGTH / 4.5 -- the same time per zone however long zones are
 end
 
 -- Rarer pixels take longer: the graphics upgrade one tier at a time.

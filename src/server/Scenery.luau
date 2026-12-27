@@ -547,11 +547,11 @@ local function skyscraper(put: Put, rng: Random, k: number)
 	end
 end
 local function arcadeGrid(put: Put) -- glowing lines across the whole floor
-	for i = 1, 4 do
-		put(Layout.PLOTS * Layout.PLOT_WIDTH, 0.25, 0.6, 0, 0, i * 20 - 50, if i % 2 == 0 then CYAN else MAGENTA, "neon")
+	for i = 1, Config.ZONE_LENGTH // 20 - 1 do
+		put(Layout.PLOTS * Layout.PLOT_WIDTH, 0.25, 0.6, 0, 0, i * 20 - Config.ZONE_LENGTH / 2, if i % 2 == 0 then CYAN else MAGENTA, "neon")
 	end
 	for i = 0, Layout.PLOTS do
-		put(0.6, 0.3, 96, (i - Layout.PLOTS / 2) * Layout.PLOT_WIDTH, 0, 1, rgb(140, 90, 255), "neon")
+		put(0.6, 0.3, Config.ZONE_LENGTH - 4, (i - Layout.PLOTS / 2) * Layout.PLOT_WIDTH, 0, 1, rgb(140, 90, 255), "neon")
 	end
 end
 
@@ -846,15 +846,16 @@ local function shard(put: Put, rng: Random, k: number)
 end
 -- The end of the world: a giant portal hanging among pixel stars.
 local function endOfWorld(put: Put, rng: Random)
-	local width = Layout.PLOTS * Layout.PLOT_WIDTH + 60
-	for _ = 1, 70 do
-		local s = pick(rng, { 0.8, 1.2, 1.8 })
-		put(s, s, 0.6, rng:NextNumber(-width / 2, width / 2), rng:NextNumber(8, 100), 62.6, pick(rng, { STAR, VIOLET, CYAN }), "neon")
+	local width = Layout.PLOTS * Layout.PLOT_WIDTH + 160
+	local back = Config.ZONE_LENGTH / 2 + 12
+	for _ = 1, 100 do
+		local s = pick(rng, { 1.2, 1.8, 2.6 })
+		put(s, s, 0.6, rng:NextNumber(-width / 2, width / 2), rng:NextNumber(8, 170), back + 0.6, pick(rng, { STAR, VIOLET, CYAN }), "neon")
 	end
 	for i, ring in { VIOLET, rgb(110, 60, 220), rgb(60, 34, 140), rgb(8, 5, 16) } do
-		local s = 62 - i * 9
-		put(s, s * 0.62, 0.6, 0, 40 - s * 0.31, 62.4 - i * 0.5, ring, if i < 4 then "neon" else nil)
-		put(s * 0.62, s, 0.6, 0, 40 - s * 0.5, 62.3 - i * 0.5, ring, if i < 4 then "neon" else nil)
+		local s = 112 - i * 16
+		put(s, s * 0.62, 0.6, 0, 66 - s * 0.31, back + 0.4 - i * 0.5, ring, if i < 4 then "neon" else nil)
+		put(s * 0.62, s, 0.6, 0, 66 - s * 0.5, back + 0.3 - i * 0.5, ring, if i < 4 then "neon" else nil)
 	end
 end
 
@@ -871,8 +872,11 @@ local THEMES: { Theme } = {
 }
 
 -- Gives back a Put that builds around one spot.
-local function builder(parent: Instance, spot: CFrame): Put
+-- scale enlarges the whole prop.
+local function builder(parent: Instance, spot: CFrame, scale: number?): Put
+	local k = scale or 1
 	return function(sx, sy, sz, x, y, z, color, look)
+		sx, sy, sz, x, y, z = sx * k, sy * k, sz * k, x * k, y * k, z * k
 		local p = Instance.new("Part")
 		local big = math.min(sx, sz) >= 3 and sy >= 1.5
 		p.Anchored = true
@@ -895,9 +899,9 @@ local function builder(parent: Instance, spot: CFrame): Put
 	end
 end
 
--- Moves small and medium parts into folders, one of each per 25-stud slice.
+-- Moves small and medium parts into folders, one of each per 50-stud slice.
 -- Each client hides the far ones (see Detail.luau).
-local SLICE = 25
+local SLICE = 50
 local function splitDetails(folder: Folder)
 	local slices: { [string]: Folder } = {}
 	for _, p in folder:GetChildren() do
@@ -929,6 +933,10 @@ local function splitDetails(folder: Folder)
 	end
 end
 
+local TILE = 18 -- studs
+local PROP_GAP = 28 -- studs between props in a strip, roughly
+local SIDE_SLICE = 14 -- studs, roughly; the side walls are drawn 10 wide and enlarged to this
+
 function Scenery.build(zone: number, parent: Instance)
 	local theme = THEMES[zone]
 	local rng = Random.new(100 + zone) -- fixed seed: same map every time
@@ -939,35 +947,39 @@ function Scenery.build(zone: number, parent: Instance)
 
 	-- Floor tiles sit on a grid, so two never overlap and flicker. Noise groups the colours into patches.
 	local floor = builder(folder, CFrame.identity)
-	for i = 0, half * 2 / 12 - 1 do
-		for j = 0, 7 do
+	for i = 0, half * 2 / TILE - 1 do
+		for j = 0, (Config.ZONE_LENGTH - 2) // TILE - 1 do
 			if rng:NextNumber() < theme.tileChance then
 				local n = math.noise(i * 0.35, j * 0.35, zone * 7.3) + 0.5
 				local color = theme.tiles[math.clamp(math.floor(n * #theme.tiles) + 1, 1, #theme.tiles)]
 				local glows = color == LAVA or color == VIOLET
-				local size = if glows then 6 else 12
-				floor(size, 0.2, size, i * 12 + 6 - half, 0, start + 8 + j * 12, color, if glows then "neon" else theme.tileLook)
+				local size = if glows then 8 else TILE
+				floor(size, 0.2, size, (i + 0.5) * TILE - half, 0, start + 2 + (j + 0.5) * TILE, color, if glows then "neon" else theme.tileLook)
 			end
 		end
 	end
 
-	-- Props: four per strip between lanes. Neighbouring strips are staggered.
+	-- Props in the strips between lanes. Neighbouring strips are staggered.
 	local step = 0
+	local perStrip = Config.ZONE_LENGTH // PROP_GAP
 	for lane = 1, Layout.PLOTS - 1 do
 		local x = (Layout.laneX(lane) + Layout.laneX(lane + 1)) / 2
-		for j = 0, 3 do
+		for j = 0, perStrip - 1 do
 			step += 1
-			local z = start + 14 + j * 23 + lane % 2 * 5
+			local z = start + 12 + j * Config.ZONE_LENGTH / perStrip + lane % 2 * 5
 			local spot = CFrame.new(x + rng:NextNumber(-1.5, 1.5), 0, z)
 			theme.props[(step + lane) % #theme.props + 1](builder(folder, spot), rng)
 		end
 	end
 
+	local slices = Config.ZONE_LENGTH // SIDE_SLICE
+	local scale = Config.ZONE_LENGTH / slices / 10
 	for side = -1, 1, 2 do
-		for k = 0, 9 do
+		for i = 0, slices - 1 do
+			local k = (i + (if side > 0 then 5 else 0)) % 10 -- so the two sides do not mirror each other
 			-- Turned so that +X always points at the field.
-			local spot = CFrame.new(side * (half + 7), 0, start + 5 + k * 10) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
-			theme.edge(builder(folder, spot), rng, k)
+			local spot = CFrame.new(side * (half + 7 * scale), 0, start + (i + 0.5) * 10 * scale) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
+			theme.edge(builder(folder, spot, scale), rng, k)
 		end
 	end
 	if theme.extra then

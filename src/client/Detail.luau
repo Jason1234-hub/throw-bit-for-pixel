@@ -1,6 +1,6 @@
 --!strict
 -- Hides small scenery that is far from the camera, so phones have less to draw and move.
--- Scenery.luau puts small and medium parts in folders, one of each per 25-stud slice of the map.
+-- Scenery.luau puts small and medium parts in folders, one of each per 50-stud slice of the map.
 -- Large shapes always stay, so the view into the distance keeps its outline.
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
@@ -16,7 +16,7 @@ local MARGIN = 15 -- hide a little later than show, so a group at the limit does
 type Group = { kind: string, folder: Instance, home: Instance, z: number, shown: boolean }
 
 -- Phones and tablets. A phone still counts with a keyboard or gamepad paired; a touch laptop does not.
-local function isPhone(camera: Camera): boolean
+function Detail.isPhone(camera: Camera): boolean
 	local screen = camera.ViewportSize
 	return UserInputService.TouchEnabled and (not UserInputService.KeyboardEnabled or math.min(screen.X, screen.Y) < 600)
 end
@@ -32,7 +32,7 @@ function Detail.start()
 	end
 
 	RunService.Heartbeat:Connect(function()
-		local range = if isPhone(camera) then PHONE_RANGE else PC_RANGE
+		local range = if Detail.isPhone(camera) then PHONE_RANGE else PC_RANGE
 		local z = camera.CFrame.Position.Z
 		-- At most one group appears and one disappears per frame, nearest first, to keep long throws smooth.
 		local show: Group?, hide: Group?

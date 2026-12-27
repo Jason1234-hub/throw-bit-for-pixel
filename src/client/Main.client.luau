@@ -21,6 +21,7 @@ local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
 local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Detail = require(script.Parent:WaitForChild("Detail"))
+local Critters = require(script.Parent:WaitForChild("Critters"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ThrowRemote = Remotes:WaitForChild("Throw") :: RemoteEvent
 local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
@@ -529,7 +530,7 @@ end
 local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	local colors = BitFlight.colors(fx.bit)
 	local flight = BitFlight.start(fx.bit, from, fxFolder, mine)
-	local height = 14 + fx.studs * 0.16
+	local height = 14 + fx.studs / Config.ZONE_LENGTH * 20
 	local start, last = os.clock(), os.clock()
 	local lastZone = 1
 	local cameraFrom = camera.CFrame
@@ -598,6 +599,7 @@ local function playThrow(who: Player, fx: Fx)
 			Sfx.jingle({ up, up + 4, up + 7 }, 0.06)
 		end
 	end
+	Critters.scare(to, Config.WINDUP_SECONDS + fx.flight + reveal)
 	ThrowAnim.throw(character)
 	local from = releasePoint(character, fx.plot)
 	showHeld(character, false)
@@ -791,3 +793,4 @@ Sfx.start()
 Ambience.start()
 ActionRemote:FireServer("ready")
 Detail.start()
+Critters.start()
