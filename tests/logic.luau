@@ -12,6 +12,17 @@ for i, sp in Sprites.List do
 		assert(w == #Sprites.cells(i, t, false))
 	end
 end
+-- every Bit has complete art
+local BitArt = require("../src/shared/BitArt")
+assert(#BitArt.List == #Config.Bits)
+for i, art in BitArt.List do
+	assert(#art.rows == 8, art.shape)
+	for _, r in art.rows do
+		assert(#r == 8, art.shape .. " " .. r)
+		for ch in r:gmatch("[^%.]") do assert(art.palette[ch], art.shape .. " " .. ch) end
+	end
+	assert(#BitArt.cells(i) > 0)
+end
 -- odds sum to one, luck helps
 for _, b in Config.Bits do
 	local s = 0

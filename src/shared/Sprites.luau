@@ -108,11 +108,11 @@ function Sprites.color(sp: Species, tier: number, ch: string, row: number): { nu
 	return c
 end
 
--- Cells of a sprite. merge=true joins same-coloured neighbours to use fewer parts.
-function Sprites.cells(speciesId: number, tier: number, merge: boolean): { Cell }
-	local sp = Sprites.List[speciesId]
+-- Reads 8x8 text art. merge=true joins equal neighbours to use fewer parts.
+-- colorOf returns the colour of a character and whether to flag it.
+function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, row: number) -> ({ number }, boolean)): { Cell }
 	local out: { Cell } = {}
-	for row, line in sp.rows do
+	for row, line in rows do
 		local x = 1
 		while x <= 8 do
 			local ch = string.sub(line, x, x)
@@ -121,13 +121,20 @@ function Sprites.cells(speciesId: number, tier: number, merge: boolean): { Cell 
 				while merge and x + width <= 8 and string.sub(line, x + width, x + width) == ch do
 					width += 1
 				end
-				local c = Sprites.color(sp, tier, ch, row)
-				table.insert(out, { x = x, y = 9 - row, r = c[1], g = c[2], b = c[3], width = width, outline = ch == "#" })
+				local c, flag = colorOf(ch, row)
+				table.insert(out, { x = x, y = 9 - row, r = c[1], g = c[2], b = c[3], width = width, outline = flag })
 			end
 			x += width
 		end
 	end
 	return out
+end
+
+function Sprites.cells(speciesId: number, tier: number, merge: boolean): { Cell }
+	local sp = Sprites.List[speciesId]
+	return Sprites.scan(sp.rows, merge, function(ch, row)
+		return Sprites.color(sp, tier, ch, row), ch == "#"
+	end)
 end
 
 return Sprites

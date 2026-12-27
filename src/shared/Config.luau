@@ -17,6 +17,7 @@ Config.OFFLINE_MAX_SECONDS = 8 * 3600
 Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
 Config.PERFECT_BONUS = 1.25
 Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
+Config.WINDUP_SECONDS = 0.3 -- arm swing before the Bit leaves the hand
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.

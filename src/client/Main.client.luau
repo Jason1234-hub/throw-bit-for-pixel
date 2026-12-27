@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BitArt = require(Shared:WaitForChild("BitArt"))
 local Config = require(Shared:WaitForChild("Config"))
 local Layout = require(Shared:WaitForChild("Layout"))
 local Logic = require(Shared:WaitForChild("Logic"))
@@ -16,6 +17,8 @@ local PixelModel = require(Shared:WaitForChild("PixelModel"))
 local Sprites = require(Shared:WaitForChild("Sprites"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
+local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
+local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ThrowRemote = Remotes:WaitForChild("Throw") :: RemoteEvent
 local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
@@ -195,6 +198,23 @@ for i, kind in { "bit", "trainer", "slots" } do
 	end)
 	rows[kind] = { title = title, sub = sub, buy = buy }
 end
+-- Picture of the next Bit, so players can see what they are saving up for.
+rows.bit.title.Position = UDim2.fromOffset(88, 4)
+rows.bit.title.Size = UDim2.new(1, -284, 0, 40)
+rows.bit.sub.Position = UDim2.fromOffset(88, 44)
+rows.bit.sub.Size = UDim2.new(1, -284, 0, 34)
+local bitIcon = frame(rows.bit.title.Parent :: Instance, UDim2.fromOffset(64, 64), UDim2.fromOffset(12, 10), DARK)
+local iconShown = 0
+local function drawBitIcon(bit: number)
+	if iconShown == bit then
+		return
+	end
+	iconShown = bit
+	bitIcon:ClearAllChildren()
+	for _, cell in BitArt.cells(bit) do
+		frame(bitIcon, UDim2.fromOffset(cell.width * 8, 8), UDim2.fromOffset((cell.x - 1) * 8, (8 - cell.y) * 8), Color3.fromRGB(cell.r, cell.g, cell.b))
+	end
+end
 local oddsLabel = label(shop, UDim2.new(1, -30, 0, 70), UDim2.fromOffset(15, 340), "", 17, WHITE)
 for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER } } do
 	local name, id = pass[1] :: string, pass[2] :: number
@@ -310,6 +330,7 @@ StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot
 	sellButton.Text = if count > 0 then "SELL " .. count .. "\n$" .. Logic.short(value) else "SELL"
 
 	local bit, nextBit = Config.Bits[st.bit], Config.Bits[st.bit + 1]
+	drawBitIcon(if nextBit then st.bit + 1 else st.bit)
 	rows.bit.title.Text = if nextBit then nextBit.name else bit.name .. " (MAX)"
 	rows.bit.sub.Text = if nextBit then "Luck x" .. bit.luck .. " > x" .. nextBit.luck else "Luck x" .. bit.luck
 	local trainer, nextTrainer = Config.Trainers[st.trainer], Config.Trainers[st.trainer + 1]
@@ -361,11 +382,24 @@ local function pressThrow()
 		Juice.punch(meter, 0.7)
 		Sfx.play("click")
 		throwButton.Text = "STOP!"
+		local character = player.Character
+		if character then -- face the field and pull the arm back
+			local at = character:GetPivot().Position
+			character:PivotTo(CFrame.lookAt(at, at + Vector3.zAxis))
+			ThrowAnim.windUp(character)
+		end
 	else
 		aiming = false
 		meter.Visible = false
 		throwButton.Text = "THROW"
 		lockedUntil = os.clock() + 1 -- extended when the server answers
+		local sentAt = os.clock()
+		task.delay(1, function() -- the server said no (too far from the rack)
+			local character = player.Character
+			if character and not revealing and not aiming and lockedUntil <= sentAt + 1.01 then
+				ThrowAnim.relax(character)
+			end
+		end)
 		ThrowRemote:FireServer(1 - math.abs(markerPosition() - 0.5) * 2)
 	end
 end
@@ -408,43 +442,48 @@ local function zoneColors(zone: number): { Color3 }
 	return { PixelModel.rgb(Config.Zones[zone].ground), PixelModel.rgb(Config.Zones[zone].accent) }
 end
 
+-- Hides the Bit in the thrower's hand while it is in the air.
+local function showHeld(character: Model?, visible: boolean)
+	local held = character and character:FindFirstChild("HeldBit")
+	if held then
+		for _, part in held:GetChildren() do
+			if part:IsA("BasePart") then
+				part.Transparency = if visible then 0 else 1
+			end
+		end
+	end
+end
+
+-- The throw starts at the player's hand, or at the rack if they are off to the side.
+local function releasePoint(character: Model?, plot: number): Vector3
+	local hand = character and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"))
+	if hand and hand:IsA("BasePart") and hand.Position.Z < 4 and math.abs(hand.Position.X - Layout.laneX(plot)) < Layout.PLOT_WIDTH / 2 then
+		return hand.Position
+	end
+	return Layout.throwOrigin(plot)
+end
+
 -- Flies the bit to its landing spot.
 local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
-	local color = PixelModel.rgb(Config.Bits[fx.bit].color)
-	local bit = Instance.new("Part")
-	bit.Anchored = true
-	bit.CanCollide = false
-	bit.CanQuery = false
-	bit.CanTouch = false
-	bit.Size = Vector3.one * 2
-	bit.Color = color
-	bit.Material = Enum.Material.Neon
-	bit.Position = from
-	bit.Parent = fxFolder
-	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-	a0.Position, a1.Position = Vector3.new(0, 1, 0), Vector3.new(0, -1, 0)
-	a0.Parent, a1.Parent = bit, bit
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = a0, a1
-	trail.Lifetime = 0.6
-	trail.Color = ColorSequence.new(color)
-	trail.LightEmission = 0.8
-	trail.Parent = bit
-
+	local colors = BitFlight.colors(fx.bit)
+	local flight = BitFlight.start(fx.bit, from, fxFolder, mine)
 	local height = 14 + fx.studs * 0.16
-	local start = os.clock()
-	local lastZone, nextSpark = 1, 0
+	local start, last = os.clock(), os.clock()
+	local lastZone = 1
+	local cameraFrom = camera.CFrame
 	while true do
-		local t = math.min((os.clock() - start) / fx.flight, 1)
+		local now = os.clock()
+		local age = now - start
+		local t = math.min(age / fx.flight, 1)
 		local at = from:Lerp(to, t) + Vector3.yAxis * (4 * height * t * (1 - t))
-		bit.CFrame = CFrame.new(at) * CFrame.Angles(t * 25, t * 18, 0)
+		flight.update(at, now - last, age)
+		last = now
 		if mine then
-			shot = CFrame.lookAt(at + Vector3.new(0, 9, -24), at + Vector3.new(0, 0, 8))
+			-- Glide from the normal camera into the chase view instead of cutting.
+			local chase = CFrame.lookAt(at + Vector3.new(0, 9, -24), at + Vector3.new(0, 0, 8))
+			local blend = math.min(age / 0.45, 1)
+			shot = cameraFrom:Lerp(chase, blend * blend * (3 - 2 * blend))
 			camera.FieldOfView = BASE_FOV + 18 * math.sin(t * math.pi) -- feels faster mid-flight
-			if t >= nextSpark then
-				nextSpark = t + 0.05
-				Juice.burst(at, { color }, 1, 6, 0.7, true)
-			end
 			local zone = Logic.zoneAt(math.max(at.Z, 0))
 			if zone > lastZone then -- each new zone is one note higher
 				lastZone = zone
@@ -459,28 +498,35 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 		end
 		RunService.RenderStepped:Wait()
 	end
+	flight.finish()
+	Juice.burst(to + Vector3.yAxis, colors, if mine then 14 else 4, 26, 1, true)
 	Juice.burst(to + Vector3.yAxis, zoneColors(fx.zone), if mine then 26 else 8, 34, 1.4, false)
-	Juice.shockwave(to, color, if fx.perfect then 44 else 28)
+	Juice.shockwave(to, colors[1], if fx.perfect then 44 else 28)
 	if mine then
 		Sfx.play("impact", if fx.perfect then -2 else 3)
 		Juice.shake(if fx.perfect then 1.6 else 0.9)
 	else
-		Sfx.play("impact", 5, 0.5, bit)
-		bit.Transparency = 1
+		local speaker = Instance.new("Part") -- so the sound comes from the landing spot
+		speaker.Anchored = true
+		speaker.CanCollide = false
+		speaker.CanQuery = false
+		speaker.CanTouch = false
+		speaker.Transparency = 1
+		speaker.Position = to
+		speaker.Parent = fxFolder
+		Sfx.play("impact", 5, 0.5, speaker)
+		task.delay(5, speaker.Destroy, speaker)
 	end
-	task.delay(if mine then 0 else 2, bit.Destroy, bit) -- keep it while its sound plays
 end
 
 local function playThrow(who: Player, fx: Fx)
 	local mine = who == player
-	local from = Layout.throwOrigin(fx.plot)
+	local character = who.Character
 	local to = Layout.landing(fx.plot, fx.studs, fx.sideways)
 	local reveal = Logic.revealTime(fx.tier)
 	if mine then
 		revealing = true
-		lockedUntil = os.clock() + fx.flight + reveal
-		camera.CameraType = Enum.CameraType.Scriptable
-		Sfx.play("whoosh", if fx.perfect then 3 else 0)
+		lockedUntil = os.clock() + Config.WINDUP_SECONDS + fx.flight + reveal
 		streak = if fx.perfect then streak + 1 else 0
 		if fx.perfect then
 			notice(if streak > 1 then "PERFECT x" .. streak .. "!" else "PERFECT!")
@@ -489,6 +535,13 @@ local function playThrow(who: Player, fx: Fx)
 			local up = math.min(streak - 1, 7)
 			Sfx.jingle({ up, up + 4, up + 7 }, 0.06)
 		end
+	end
+	ThrowAnim.throw(character)
+	local from = releasePoint(character, fx.plot)
+	showHeld(character, false)
+	if mine then
+		camera.CameraType = Enum.CameraType.Scriptable
+		Sfx.play("whoosh", if fx.perfect then 3 else 0)
 	end
 	fly(fx, from, to, mine)
 	local revealStart = os.clock()
@@ -582,6 +635,7 @@ local function playThrow(who: Player, fx: Fx)
 	task.wait(math.max(0.3, reveal - (os.clock() - revealStart)))
 	Juice.burst(focus, { tierColor }, if mine then 10 else 3, 18, 0.7, true)
 	model:Destroy()
+	showHeld(character, true)
 	if mine then
 		Sfx.play("sweep")
 		revealTop.Text = ""

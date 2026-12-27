@@ -124,12 +124,50 @@ local function distanceTo(player: Player, at: Vector3): number
 	return math.huge
 end
 
+-- Puts the player's current Bit in their right hand, where everyone can see it.
+local function holdBit(player: Player)
+	local s, character = sessions[player], player.Character
+	if not s or not character then
+		return
+	end
+	local old = character:FindFirstChild("HeldBit")
+	if old then
+		old:Destroy()
+	end
+	local hand = character:FindFirstChild("RightHand")
+	local reach = -0.9
+	if not hand then -- R6 has one long arm part instead of a hand
+		hand = character:FindFirstChild("Right Arm")
+		reach = -1.8
+	end
+	if not hand or not hand:IsA("BasePart") then
+		return
+	end
+	local model = PixelModel.buildBit(s.state.bit, hand.CFrame * CFrame.new(0, reach, -0.2), 0.24)
+	model.Name = "HeldBit"
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			part.Massless = true
+			local weld = Instance.new("Weld")
+			weld.Part0, weld.Part1 = hand, part
+			weld.C0 = hand.CFrame:ToObjectSpace(part.CFrame)
+			weld.Parent = part
+			part.Anchored = false
+		end
+	end
+	model.Parent = character
+end
+
 local function toPlot(player: Player, character: Model)
 	local s = sessions[player]
 	if s then
 		task.wait() -- let Roblox finish its own spawn placement first
 		if character.Parent then
 			character:PivotTo(Layout.spawnCFrame(s.plot))
+			local _ = character:WaitForChild("RightHand", 3) or character:FindFirstChild("Right Arm")
+			if player.Character == character then
+				holdBit(player)
+			end
 		end
 	end
 end
@@ -174,6 +212,10 @@ local function join(player: Player)
 	drawPen(s)
 	player.CharacterAdded:Connect(function(character)
 		toPlot(player, character)
+	end)
+	-- Loading the avatar can replace the hand, so put the Bit back afterwards.
+	player.CharacterAppearanceLoaded:Connect(function()
+		holdBit(player)
 	end)
 	if player.Character then
 		task.spawn(toPlot, player, player.Character)
@@ -228,14 +270,14 @@ Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown)
 		return rng:NextNumber()
 	end, zone, Config.Bits[st.bit].luck, if st.throws == 0 then Config.FIRST_THROW_TIER else 1)
 	local reveal = Logic.revealTime(tier)
-	s.busyUntil = os.clock() + flight + reveal - 0.3 -- small allowance for lag
+	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
 	local isNew = Logic.add(st, species, tier)
 	st.throws += 1
 	Remotes.ThrowFx:FireAllClients(player, {
 		plot = s.plot, bit = st.bit, studs = studs, sideways = rng:NextNumber(-10, 10), flight = flight,
 		species = species, tier = tier, isNew = isNew, perfect = acc >= Config.PERFECT, zone = zone,
 	})
-	task.delay(flight + reveal - 0.4, function() -- update the pen once the reveal has happened
+	task.delay(Config.WINDUP_SECONDS + flight + reveal - 0.4, function() -- update the pen once the reveal has happened
 		if sessions[player] ~= s then
 			return
 		end
@@ -267,6 +309,8 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 			Remotes.Notice:FireClient(player, "UPGRADED!", "buy")
 			if kind == "slots" then
 				drawPen(s)
+			elseif kind == "bit" then
+				holdBit(player)
 			end
 		end
 	end

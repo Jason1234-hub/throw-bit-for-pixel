@@ -58,6 +58,89 @@
       </Properties>
       <Item class="ModuleScript" referent="10">
         <Properties>
+          <string name="Name">BitArt</string>
+          <string name="Source"><![CDATA[--!strict
+-- 8x8 art and trail style for each throwable Bit, in the same order as Config.Bits.
+local Sprites = require("./Sprites")
+
+local BitArt = {}
+
+export type Art = {
+	shape: string,
+	rows: { string },
+	palette: { [string]: { number } },
+	glow: string, -- palette letters that are neon
+	trail: { { number } }, -- colours from front to back
+	trailWidth: number,
+	trailTime: number,
+	sparks: number, -- voxels thrown off per second
+	effect: string, -- "", "zigzag", "orbit" or "rainbow"
+}
+
+BitArt.List = {
+	{
+		shape = "Floppy Disk", glow = "", effect = "",
+		rows = { "#######.", "#gwwkg##", "#gwwkgg#", "#gggggg#", "#gLLLLg#", "#gLddLg#", "#gLLLLg#", "########" },
+		palette = { ["#"] = { 45, 48, 60 }, g = { 120, 124, 140 }, w = { 205, 208, 215 }, k = { 60, 62, 75 }, L = { 235, 230, 215 }, d = { 150, 145, 135 } },
+		trail = { { 160, 160, 160 } }, trailWidth = 1, trailTime = 0.35, sparks = 0,
+	},
+	{
+		shape = "Coin", glow = "", effect = "",
+		rows = { "..####..", ".#cccc#.", "#cwccdc#", "#cwcddc#", "#cwcddc#", "#ccccdc#", ".#cccc#.", "..####.." },
+		palette = { ["#"] = { 105, 50, 20 }, c = { 215, 125, 65 }, w = { 255, 205, 160 }, d = { 160, 82, 38 } },
+		trail = { { 255, 170, 110 }, { 160, 82, 38 } }, trailWidth = 1.2, trailTime = 0.45, sparks = 5,
+	},
+	{
+		shape = "Game Cartridge", glow = "", effect = "",
+		rows = { ".######.", "#ssssss#", "#sbbbbs#", "#sbywbs#", "#sbbybs#", "#ssssss#", "#skskss#", ".#y#y##." },
+		palette = { ["#"] = { 60, 66, 82 }, s = { 200, 208, 220 }, b = { 60, 110, 210 }, y = { 255, 215, 70 }, w = { 255, 255, 255 }, k = { 140, 148, 165 } },
+		trail = { { 255, 255, 255 }, { 120, 160, 220 } }, trailWidth = 1.4, trailTime = 0.5, sparks = 8,
+	},
+	{
+		shape = "Star", glow = "y", effect = "",
+		rows = { "...##...", "..#wy#..", "###yy###", "#yyyyyy#", ".#yyyo#.", ".#yyyo#.", "#yo##yo#", "###..###" },
+		palette = { ["#"] = { 130, 75, 10 }, y = { 255, 205, 40 }, w = { 255, 255, 225 }, o = { 240, 150, 25 } },
+		trail = { { 255, 255, 210 }, { 255, 205, 40 }, { 240, 120, 20 } }, trailWidth = 1.7, trailTime = 0.6, sparks = 16,
+	},
+	{
+		shape = "Gem", glow = "rp", effect = "",
+		rows = { "........", ".######.", "#pwprrr#", "########", "#rpprrd#", ".#rprd#.", "..#rd#..", "...##..." },
+		palette = { ["#"] = { 95, 5, 35 }, r = { 255, 45, 80 }, p = { 255, 130, 155 }, w = { 255, 255, 255 }, d = { 185, 15, 60 } },
+		trail = { { 255, 170, 190 }, { 255, 45, 80 }, { 120, 0, 60 } }, trailWidth = 1.9, trailTime = 0.7, sparks = 22,
+	},
+	{
+		shape = "Lightning Bolt", glow = "gw", effect = "zigzag",
+		rows = { "...####.", "..#wg#..", ".#wg#...", "#wggg##.", ".##wgg#.", "..#wg#..", ".#wg#...", ".###...." },
+		palette = { ["#"] = { 5, 80, 50 }, g = { 60, 255, 150 }, w = { 225, 255, 235 } },
+		trail = { { 255, 255, 255 }, { 60, 255, 150 }, { 0, 150, 255 } }, trailWidth = 2, trailTime = 0.7, sparks = 34,
+	},
+	{
+		shape = "Atom", glow = "bcw", effect = "orbit",
+		rows = { ".bb..bb.", "b..bb..b", "b.bccb.b", ".bcwwcb.", ".bcwwcb.", "b.bccb.b", "b..bb..b", ".bb..bb." },
+		palette = { b = { 80, 110, 255 }, c = { 120, 225, 255 }, w = { 255, 255, 255 } },
+		trail = { { 200, 245, 255 }, { 80, 110, 255 }, { 120, 40, 220 } }, trailWidth = 2.2, trailTime = 0.8, sparks = 26,
+	},
+	{
+		shape = "Infinity", glow = "i", effect = "rainbow",
+		rows = { "........", ".ii..ii.", "iwwiiwwi", "iw.ww.wi", "iw.ww.wi", "iwwiiwwi", ".ii..ii.", "........" },
+		palette = { i = { 255, 90, 255 }, w = { 255, 255, 255 } },
+		trail = { { 255, 80, 80 }, { 255, 220, 60 }, { 80, 255, 120 }, { 70, 170, 255 }, { 200, 80, 255 } }, trailWidth = 2.8, trailTime = 1.1, sparks = 45,
+	},
+} :: { Art }
+
+function BitArt.cells(bit: number): { Sprites.Cell }
+	local art = BitArt.List[bit]
+	return Sprites.scan(art.rows, true, function(ch)
+		return art.palette[ch], string.find(art.glow, ch, 1, true) ~= nil
+	end)
+end
+
+return BitArt
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
 -- Every balance number lives here. Change values, press Play, done.
@@ -78,6 +161,7 @@ Config.OFFLINE_MAX_SECONDS = 8 * 3600
 Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
 Config.PERFECT_BONUS = 1.25
 Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
+Config.WINDUP_SECONDS = 0.3 -- arm swing before the Bit leaves the hand
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
@@ -137,7 +221,7 @@ return Config
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Layout</string>
           <string name="Source"><![CDATA[--!strict
@@ -181,7 +265,7 @@ return Layout
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">Logic</string>
           <string name="Source"><![CDATA[--!strict
@@ -448,12 +532,13 @@ return Logic
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">PixelModel</string>
           <string name="Source"><![CDATA[--!strict
 -- Turns a sprite into Parts.
 local CollectionService = game:GetService("CollectionService")
+local BitArt = require("./BitArt")
 local Config = require("./Config")
 local Sprites = require("./Sprites")
 
@@ -463,11 +548,16 @@ function PixelModel.rgb(c: { number }): Color3
 	return Color3.fromRGB(math.floor(c[1]), math.floor(c[2]), math.floor(c[3]))
 end
 
+local function animateRainbow(p: BasePart, hue: number)
+	p:SetAttribute("Hue", hue)
+	CollectionService:AddTag(p, "RainbowPixel")
+end
+
 -- cf is the bottom centre of the sprite; it faces cf.LookVector.
-function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean): Model
+local function buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number): (Model, { Part })
 	local model = Instance.new("Model")
-	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
-	for _, cell in Sprites.cells(species, tier, merge) do
+	local parts = {}
+	for i, cell in cells do
 		local p = Instance.new("Part")
 		p.Anchored = true
 		p.CanCollide = false
@@ -480,11 +570,40 @@ function PixelModel.build(species: number, tier: number, cf: CFrame, size: numbe
 		-- Mirrored on X so the sprite reads left to right from the front.
 		p.CFrame = cf * CFrame.new(-(cell.x + (cell.width - 1) / 2 - 4.5) * size, (cell.y - 0.5) * size, 0)
 		p.Color = Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
-		p.Material = if tier >= 6 and cell.outline then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Material = Enum.Material.SmoothPlastic
 		p.Parent = model
-		if tier == 7 and cell.outline then
-			p:SetAttribute("Hue", cell.y / 8)
-			CollectionService:AddTag(p, "RainbowPixel")
+		parts[i] = p
+	end
+	return model, parts
+end
+
+function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean): Model
+	local cells = Sprites.cells(species, tier, merge)
+	local model, parts = buildCells(cells, cf, size)
+	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
+	for i, cell in cells do
+		if tier >= 6 and cell.outline then
+			parts[i].Material = Enum.Material.Neon
+			if tier == 7 then
+				animateRainbow(parts[i], cell.y / 8)
+			end
+		end
+	end
+	return model
+end
+
+-- A throwable Bit, centred on cf. For Bits, cell.outline marks the glowing pixels.
+function PixelModel.buildBit(bit: number, cf: CFrame, size: number): Model
+	local cells = BitArt.cells(bit)
+	local model, parts = buildCells(cells, cf * CFrame.new(0, -4 * size, 0), size)
+	model.Name = Config.Bits[bit].name
+	model.WorldPivot = cf
+	for i, cell in cells do
+		if cell.outline then
+			parts[i].Material = Enum.Material.Neon
+			if BitArt.List[bit].effect == "rainbow" then
+				animateRainbow(parts[i], cell.x / 8)
+			end
 		end
 	end
 	return model
@@ -497,8 +616,7 @@ function PixelModel.setTier(parts: { BasePart }, species: number, tier: number)
 		p.Color = Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
 		p.Material = if tier >= 6 and cell.outline then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		if tier == 7 and cell.outline then
-			p:SetAttribute("Hue", cell.y / 8)
-			CollectionService:AddTag(p, "RainbowPixel")
+			animateRainbow(p, cell.y / 8)
 		end
 	end
 end
@@ -529,7 +647,7 @@ return PixelModel
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">Sprites</string>
           <string name="Source"><![CDATA[--!strict
@@ -642,11 +760,11 @@ function Sprites.color(sp: Species, tier: number, ch: string, row: number): { nu
 	return c
 end
 
--- Cells of a sprite. merge=true joins same-coloured neighbours to use fewer parts.
-function Sprites.cells(speciesId: number, tier: number, merge: boolean): { Cell }
-	local sp = Sprites.List[speciesId]
+-- Reads 8x8 text art. merge=true joins equal neighbours to use fewer parts.
+-- colorOf returns the colour of a character and whether to flag it.
+function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, row: number) -> ({ number }, boolean)): { Cell }
 	local out: { Cell } = {}
-	for row, line in sp.rows do
+	for row, line in rows do
 		local x = 1
 		while x <= 8 do
 			local ch = string.sub(line, x, x)
@@ -655,13 +773,20 @@ function Sprites.cells(speciesId: number, tier: number, merge: boolean): { Cell 
 				while merge and x + width <= 8 and string.sub(line, x + width, x + width) == ch do
 					width += 1
 				end
-				local c = Sprites.color(sp, tier, ch, row)
-				table.insert(out, { x = x, y = 9 - row, r = c[1], g = c[2], b = c[3], width = width, outline = ch == "#" })
+				local c, flag = colorOf(ch, row)
+				table.insert(out, { x = x, y = 9 - row, r = c[1], g = c[2], b = c[3], width = width, outline = flag })
 			end
 			x += width
 		end
 	end
 	return out
+end
+
+function Sprites.cells(speciesId: number, tier: number, merge: boolean): { Cell }
+	local sp = Sprites.List[speciesId]
+	return Sprites.scan(sp.rows, merge, function(ch, row)
+		return Sprites.color(sp, tier, ch, row), ch == "#"
+	end)
 end
 
 return Sprites
@@ -670,15 +795,15 @@ return Sprites
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="15">
+  <Item class="ServerScriptService" referent="16">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="16">
+    <Item class="Folder" referent="17">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="Script" referent="17">
+      <Item class="Script" referent="18">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -808,12 +933,50 @@ local function distanceTo(player: Player, at: Vector3): number
 	return math.huge
 end
 
+-- Puts the player's current Bit in their right hand, where everyone can see it.
+local function holdBit(player: Player)
+	local s, character = sessions[player], player.Character
+	if not s or not character then
+		return
+	end
+	local old = character:FindFirstChild("HeldBit")
+	if old then
+		old:Destroy()
+	end
+	local hand = character:FindFirstChild("RightHand")
+	local reach = -0.9
+	if not hand then -- R6 has one long arm part instead of a hand
+		hand = character:FindFirstChild("Right Arm")
+		reach = -1.8
+	end
+	if not hand or not hand:IsA("BasePart") then
+		return
+	end
+	local model = PixelModel.buildBit(s.state.bit, hand.CFrame * CFrame.new(0, reach, -0.2), 0.24)
+	model.Name = "HeldBit"
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			part.Massless = true
+			local weld = Instance.new("Weld")
+			weld.Part0, weld.Part1 = hand, part
+			weld.C0 = hand.CFrame:ToObjectSpace(part.CFrame)
+			weld.Parent = part
+			part.Anchored = false
+		end
+	end
+	model.Parent = character
+end
+
 local function toPlot(player: Player, character: Model)
 	local s = sessions[player]
 	if s then
 		task.wait() -- let Roblox finish its own spawn placement first
 		if character.Parent then
 			character:PivotTo(Layout.spawnCFrame(s.plot))
+			local _ = character:WaitForChild("RightHand", 3) or character:FindFirstChild("Right Arm")
+			if player.Character == character then
+				holdBit(player)
+			end
 		end
 	end
 end
@@ -858,6 +1021,10 @@ local function join(player: Player)
 	drawPen(s)
 	player.CharacterAdded:Connect(function(character)
 		toPlot(player, character)
+	end)
+	-- Loading the avatar can replace the hand, so put the Bit back afterwards.
+	player.CharacterAppearanceLoaded:Connect(function()
+		holdBit(player)
 	end)
 	if player.Character then
 		task.spawn(toPlot, player, player.Character)
@@ -912,14 +1079,14 @@ Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown)
 		return rng:NextNumber()
 	end, zone, Config.Bits[st.bit].luck, if st.throws == 0 then Config.FIRST_THROW_TIER else 1)
 	local reveal = Logic.revealTime(tier)
-	s.busyUntil = os.clock() + flight + reveal - 0.3 -- small allowance for lag
+	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
 	local isNew = Logic.add(st, species, tier)
 	st.throws += 1
 	Remotes.ThrowFx:FireAllClients(player, {
 		plot = s.plot, bit = st.bit, studs = studs, sideways = rng:NextNumber(-10, 10), flight = flight,
 		species = species, tier = tier, isNew = isNew, perfect = acc >= Config.PERFECT, zone = zone,
 	})
-	task.delay(flight + reveal - 0.4, function() -- update the pen once the reveal has happened
+	task.delay(Config.WINDUP_SECONDS + flight + reveal - 0.4, function() -- update the pen once the reveal has happened
 		if sessions[player] ~= s then
 			return
 		end
@@ -951,6 +1118,8 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 			Remotes.Notice:FireClient(player, "UPGRADED!", "buy")
 			if kind == "slots" then
 				drawPen(s)
+			elseif kind == "bit" then
+				holdBit(player)
 			end
 		end
 	end
@@ -1015,7 +1184,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">World</string>
           <string name="Source"><![CDATA[--!strict
@@ -1139,19 +1308,143 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="19">
+  <Item class="StarterPlayer" referent="20">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="20">
+    <Item class="StarterPlayerScripts" referent="21">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="21">
+      <Item class="Folder" referent="22">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="23">
+          <Properties>
+            <string name="Name">BitFlight</string>
+            <string name="Source"><![CDATA[--!strict
+-- The Bit while it is in the air: spinning art, trail, sparks and special effects.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BitArt = require(Shared:WaitForChild("BitArt"))
+local PixelModel = require(Shared:WaitForChild("PixelModel"))
+local Juice = require(script.Parent:WaitForChild("Juice"))
+
+local BitFlight = {}
+export type Flight = { update: (at: Vector3, dt: number, age: number) -> (), finish: () -> () }
+
+local function point(parent: Instance): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 1
+	p.Size = Vector3.one * 0.5
+	p.Parent = parent
+	return p
+end
+
+local function addTrail(part: Part, colors: { Color3 }, width: number, seconds: number): Trail
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = Vector3.new(0, width, 0), Vector3.new(0, -width, 0)
+	a0.Parent, a1.Parent = part, part
+	local t = Instance.new("Trail")
+	t.Attachment0, t.Attachment1 = a0, a1
+	t.Lifetime = seconds
+	t.LightEmission = 0.8
+	t.FaceCamera = true
+	t.WidthScale = NumberSequence.new(1, 0)
+	t.Transparency = NumberSequence.new(0.1, 1)
+	if #colors == 1 then
+		t.Color = ColorSequence.new(colors[1])
+	else
+		local keys = {}
+		for i, c in colors do
+			table.insert(keys, ColorSequenceKeypoint.new((i - 1) / (#colors - 1), c))
+		end
+		t.Color = ColorSequence.new(keys)
+	end
+	t.Parent = part
+	return t
+end
+
+function BitFlight.colors(bit: number): { Color3 }
+	local out = {}
+	for _, c in BitArt.List[bit].trail do
+		table.insert(out, PixelModel.rgb(c))
+	end
+	return out
+end
+
+-- sparks=false for other players' throws, to keep busy servers smooth.
+function BitFlight.start(bit: number, from: Vector3, parent: Instance, sparks: boolean): Flight
+	local art = BitArt.List[bit]
+	local colors = BitFlight.colors(bit)
+	local folder = Instance.new("Folder")
+	folder.Name = "FlyingBit"
+	local model = PixelModel.buildBit(bit, CFrame.new(from), 0.5)
+	model.Parent = folder
+	local core = point(folder)
+	core.Position = from
+	addTrail(core, colors, art.trailWidth, art.trailTime)
+	local electrons: { Part } = {}
+	if art.effect == "orbit" then
+		for _ = 1, 3 do
+			local e = point(folder)
+			e.Position = from
+			e.Transparency = 0
+			e.Material = Enum.Material.Neon
+			e.Color = colors[1]
+			addTrail(e, { colors[1], colors[2] }, 0.3, 0.45)
+			table.insert(electrons, e)
+		end
+	end
+	folder.Parent = parent
+
+	local owed = 0
+	local function update(at: Vector3, dt: number, age: number)
+		-- Spins like a frisbee facing the thrower, so the pixel art stays readable.
+		local facing = CFrame.lookAt(at, at - Vector3.zAxis)
+		model:PivotTo(facing * CFrame.Angles(0, math.sin(age * 9) * 0.45, age * 11))
+		local trailAt = at + Vector3.new(0, 0, -0.6)
+		if art.effect == "zigzag" then -- jagged like lightning
+			trailAt += Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * 4
+		end
+		core.Position = trailAt
+		for i, e in electrons do
+			local a = age * 13 + i * 2.1
+			e.Position = at + Vector3.new(math.cos(a) * 4, math.sin(a) * 4 * math.cos(i), math.sin(a) * 1.5)
+		end
+		if sparks then
+			owed += art.sparks * dt
+			while owed >= 1 do
+				owed -= 1
+				local color = colors[math.random(#colors)]
+				if art.effect == "rainbow" then
+					color = Color3.fromHSV((age * 0.8 + math.random() * 0.15) % 1, 0.8, 1)
+				end
+				Juice.burst(at, { color }, 1, 9, 0.6, true)
+			end
+		end
+	end
+	local function finish()
+		model:Destroy()
+		for _, e in electrons do
+			e.Transparency = 1
+		end
+		task.delay(art.trailTime + 0.1, folder.Destroy, folder) -- let the trail fade out
+	end
+	return { update = update, finish = finish }
+end
+
+return BitFlight
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">Juice</string>
             <string name="Source"><![CDATA[--!strict
@@ -1321,7 +1614,7 @@ return Juice
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="23">
+        <Item class="LocalScript" referent="25">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -1335,6 +1628,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BitArt = require(Shared:WaitForChild("BitArt"))
 local Config = require(Shared:WaitForChild("Config"))
 local Layout = require(Shared:WaitForChild("Layout"))
 local Logic = require(Shared:WaitForChild("Logic"))
@@ -1342,6 +1636,8 @@ local PixelModel = require(Shared:WaitForChild("PixelModel"))
 local Sprites = require(Shared:WaitForChild("Sprites"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
+local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
+local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ThrowRemote = Remotes:WaitForChild("Throw") :: RemoteEvent
 local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
@@ -1521,6 +1817,23 @@ for i, kind in { "bit", "trainer", "slots" } do
 	end)
 	rows[kind] = { title = title, sub = sub, buy = buy }
 end
+-- Picture of the next Bit, so players can see what they are saving up for.
+rows.bit.title.Position = UDim2.fromOffset(88, 4)
+rows.bit.title.Size = UDim2.new(1, -284, 0, 40)
+rows.bit.sub.Position = UDim2.fromOffset(88, 44)
+rows.bit.sub.Size = UDim2.new(1, -284, 0, 34)
+local bitIcon = frame(rows.bit.title.Parent :: Instance, UDim2.fromOffset(64, 64), UDim2.fromOffset(12, 10), DARK)
+local iconShown = 0
+local function drawBitIcon(bit: number)
+	if iconShown == bit then
+		return
+	end
+	iconShown = bit
+	bitIcon:ClearAllChildren()
+	for _, cell in BitArt.cells(bit) do
+		frame(bitIcon, UDim2.fromOffset(cell.width * 8, 8), UDim2.fromOffset((cell.x - 1) * 8, (8 - cell.y) * 8), Color3.fromRGB(cell.r, cell.g, cell.b))
+	end
+end
 local oddsLabel = label(shop, UDim2.new(1, -30, 0, 70), UDim2.fromOffset(15, 340), "", 17, WHITE)
 for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER } } do
 	local name, id = pass[1] :: string, pass[2] :: number
@@ -1636,6 +1949,7 @@ StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot
 	sellButton.Text = if count > 0 then "SELL " .. count .. "\n$" .. Logic.short(value) else "SELL"
 
 	local bit, nextBit = Config.Bits[st.bit], Config.Bits[st.bit + 1]
+	drawBitIcon(if nextBit then st.bit + 1 else st.bit)
 	rows.bit.title.Text = if nextBit then nextBit.name else bit.name .. " (MAX)"
 	rows.bit.sub.Text = if nextBit then "Luck x" .. bit.luck .. " > x" .. nextBit.luck else "Luck x" .. bit.luck
 	local trainer, nextTrainer = Config.Trainers[st.trainer], Config.Trainers[st.trainer + 1]
@@ -1687,11 +2001,24 @@ local function pressThrow()
 		Juice.punch(meter, 0.7)
 		Sfx.play("click")
 		throwButton.Text = "STOP!"
+		local character = player.Character
+		if character then -- face the field and pull the arm back
+			local at = character:GetPivot().Position
+			character:PivotTo(CFrame.lookAt(at, at + Vector3.zAxis))
+			ThrowAnim.windUp(character)
+		end
 	else
 		aiming = false
 		meter.Visible = false
 		throwButton.Text = "THROW"
 		lockedUntil = os.clock() + 1 -- extended when the server answers
+		local sentAt = os.clock()
+		task.delay(1, function() -- the server said no (too far from the rack)
+			local character = player.Character
+			if character and not revealing and not aiming and lockedUntil <= sentAt + 1.01 then
+				ThrowAnim.relax(character)
+			end
+		end)
 		ThrowRemote:FireServer(1 - math.abs(markerPosition() - 0.5) * 2)
 	end
 end
@@ -1734,43 +2061,48 @@ local function zoneColors(zone: number): { Color3 }
 	return { PixelModel.rgb(Config.Zones[zone].ground), PixelModel.rgb(Config.Zones[zone].accent) }
 end
 
+-- Hides the Bit in the thrower's hand while it is in the air.
+local function showHeld(character: Model?, visible: boolean)
+	local held = character and character:FindFirstChild("HeldBit")
+	if held then
+		for _, part in held:GetChildren() do
+			if part:IsA("BasePart") then
+				part.Transparency = if visible then 0 else 1
+			end
+		end
+	end
+end
+
+-- The throw starts at the player's hand, or at the rack if they are off to the side.
+local function releasePoint(character: Model?, plot: number): Vector3
+	local hand = character and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"))
+	if hand and hand:IsA("BasePart") and hand.Position.Z < 4 and math.abs(hand.Position.X - Layout.laneX(plot)) < Layout.PLOT_WIDTH / 2 then
+		return hand.Position
+	end
+	return Layout.throwOrigin(plot)
+end
+
 -- Flies the bit to its landing spot.
 local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
-	local color = PixelModel.rgb(Config.Bits[fx.bit].color)
-	local bit = Instance.new("Part")
-	bit.Anchored = true
-	bit.CanCollide = false
-	bit.CanQuery = false
-	bit.CanTouch = false
-	bit.Size = Vector3.one * 2
-	bit.Color = color
-	bit.Material = Enum.Material.Neon
-	bit.Position = from
-	bit.Parent = fxFolder
-	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-	a0.Position, a1.Position = Vector3.new(0, 1, 0), Vector3.new(0, -1, 0)
-	a0.Parent, a1.Parent = bit, bit
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = a0, a1
-	trail.Lifetime = 0.6
-	trail.Color = ColorSequence.new(color)
-	trail.LightEmission = 0.8
-	trail.Parent = bit
-
+	local colors = BitFlight.colors(fx.bit)
+	local flight = BitFlight.start(fx.bit, from, fxFolder, mine)
 	local height = 14 + fx.studs * 0.16
-	local start = os.clock()
-	local lastZone, nextSpark = 1, 0
+	local start, last = os.clock(), os.clock()
+	local lastZone = 1
+	local cameraFrom = camera.CFrame
 	while true do
-		local t = math.min((os.clock() - start) / fx.flight, 1)
+		local now = os.clock()
+		local age = now - start
+		local t = math.min(age / fx.flight, 1)
 		local at = from:Lerp(to, t) + Vector3.yAxis * (4 * height * t * (1 - t))
-		bit.CFrame = CFrame.new(at) * CFrame.Angles(t * 25, t * 18, 0)
+		flight.update(at, now - last, age)
+		last = now
 		if mine then
-			shot = CFrame.lookAt(at + Vector3.new(0, 9, -24), at + Vector3.new(0, 0, 8))
+			-- Glide from the normal camera into the chase view instead of cutting.
+			local chase = CFrame.lookAt(at + Vector3.new(0, 9, -24), at + Vector3.new(0, 0, 8))
+			local blend = math.min(age / 0.45, 1)
+			shot = cameraFrom:Lerp(chase, blend * blend * (3 - 2 * blend))
 			camera.FieldOfView = BASE_FOV + 18 * math.sin(t * math.pi) -- feels faster mid-flight
-			if t >= nextSpark then
-				nextSpark = t + 0.05
-				Juice.burst(at, { color }, 1, 6, 0.7, true)
-			end
 			local zone = Logic.zoneAt(math.max(at.Z, 0))
 			if zone > lastZone then -- each new zone is one note higher
 				lastZone = zone
@@ -1785,28 +2117,35 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 		end
 		RunService.RenderStepped:Wait()
 	end
+	flight.finish()
+	Juice.burst(to + Vector3.yAxis, colors, if mine then 14 else 4, 26, 1, true)
 	Juice.burst(to + Vector3.yAxis, zoneColors(fx.zone), if mine then 26 else 8, 34, 1.4, false)
-	Juice.shockwave(to, color, if fx.perfect then 44 else 28)
+	Juice.shockwave(to, colors[1], if fx.perfect then 44 else 28)
 	if mine then
 		Sfx.play("impact", if fx.perfect then -2 else 3)
 		Juice.shake(if fx.perfect then 1.6 else 0.9)
 	else
-		Sfx.play("impact", 5, 0.5, bit)
-		bit.Transparency = 1
+		local speaker = Instance.new("Part") -- so the sound comes from the landing spot
+		speaker.Anchored = true
+		speaker.CanCollide = false
+		speaker.CanQuery = false
+		speaker.CanTouch = false
+		speaker.Transparency = 1
+		speaker.Position = to
+		speaker.Parent = fxFolder
+		Sfx.play("impact", 5, 0.5, speaker)
+		task.delay(5, speaker.Destroy, speaker)
 	end
-	task.delay(if mine then 0 else 2, bit.Destroy, bit) -- keep it while its sound plays
 end
 
 local function playThrow(who: Player, fx: Fx)
 	local mine = who == player
-	local from = Layout.throwOrigin(fx.plot)
+	local character = who.Character
 	local to = Layout.landing(fx.plot, fx.studs, fx.sideways)
 	local reveal = Logic.revealTime(fx.tier)
 	if mine then
 		revealing = true
-		lockedUntil = os.clock() + fx.flight + reveal
-		camera.CameraType = Enum.CameraType.Scriptable
-		Sfx.play("whoosh", if fx.perfect then 3 else 0)
+		lockedUntil = os.clock() + Config.WINDUP_SECONDS + fx.flight + reveal
 		streak = if fx.perfect then streak + 1 else 0
 		if fx.perfect then
 			notice(if streak > 1 then "PERFECT x" .. streak .. "!" else "PERFECT!")
@@ -1815,6 +2154,13 @@ local function playThrow(who: Player, fx: Fx)
 			local up = math.min(streak - 1, 7)
 			Sfx.jingle({ up, up + 4, up + 7 }, 0.06)
 		end
+	end
+	ThrowAnim.throw(character)
+	local from = releasePoint(character, fx.plot)
+	showHeld(character, false)
+	if mine then
+		camera.CameraType = Enum.CameraType.Scriptable
+		Sfx.play("whoosh", if fx.perfect then 3 else 0)
 	end
 	fly(fx, from, to, mine)
 	local revealStart = os.clock()
@@ -1908,6 +2254,7 @@ local function playThrow(who: Player, fx: Fx)
 	task.wait(math.max(0.3, reveal - (os.clock() - revealStart)))
 	Juice.burst(focus, { tierColor }, if mine then 10 else 3, 18, 0.7, true)
 	model:Destroy()
+	showHeld(character, true)
 	if mine then
 		Sfx.play("sweep")
 		revealTop.Text = ""
@@ -1993,7 +2340,7 @@ ActionRemote:FireServer("ready")
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -2119,10 +2466,92 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
+        <Item class="ModuleScript" referent="27">
+          <Properties>
+            <string name="Name">ThrowAnim</string>
+            <string name="Source"><![CDATA[--!strict
+-- Throwing animation made in code (no uploaded animation needed).
+-- Blends the right arm over whatever Roblox's own animations are doing. R15 and R6.
+local RunService = game:GetService("RunService")
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local ThrowAnim = {}
+
+type Pose = { angle: number, weight: number, toAngle: number, toWeight: number, speed: number, version: number }
+local poses: { [Model]: Pose } = {}
+
+local COCKED = math.rad(170) -- arm straight up; keep below 180 or the blend flips direction
+local FOLLOW = math.rad(35) -- arm swung through to the front
+
+local function set(character: Model, angle: number, weight: number, speed: number): Pose
+	local p = poses[character]
+	if not p then
+		p = { angle = math.rad(90), weight = 0, toAngle = 0, toWeight = 0, speed = 0, version = 0 }
+		poses[character] = p
+	end
+	p.toAngle, p.toWeight, p.speed = angle, weight, speed
+	p.version += 1
+	return p
+end
+
+-- Arm goes back and stays there.
+function ThrowAnim.windUp(character: Model)
+	set(character, COCKED, 1, 14)
+end
+
+function ThrowAnim.relax(character: Model)
+	set(character, FOLLOW, 0, 8)
+end
+
+-- Winds up, swings, and returns at the moment the Bit leaves the hand.
+function ThrowAnim.throw(character: Model?)
+	if not character then
+		task.wait(Config.WINDUP_SECONDS)
+		return
+	end
+	set(character, COCKED, 1, 18)
+	task.wait(Config.WINDUP_SECONDS * 0.7)
+	local p = set(character, FOLLOW, 1, 26)
+	local version = p.version
+	task.wait(Config.WINDUP_SECONDS * 0.3)
+	task.delay(0.35, function()
+		if poses[character] == p and p.version == version then
+			ThrowAnim.relax(character)
+		end
+	end)
+end
+
+-- Every frame, after Roblox has applied its walking and idle animations.
+RunService.PreSimulation:Connect(function(dt)
+	for character, p in poses do
+		local blend = 1 - math.exp(-p.speed * dt)
+		p.angle += (p.toAngle - p.angle) * blend
+		p.weight += (p.toWeight - p.weight) * blend
+		if not character.Parent or (p.toWeight == 0 and p.weight < 0.02) then
+			poses[character] = nil
+			continue
+		end
+		local joint = character:FindFirstChild("RightShoulder", true)
+		local pose = CFrame.Angles(p.angle, 0, 0)
+		if not joint then -- R6 joints are turned sideways
+			joint = character:FindFirstChild("Right Shoulder", true)
+			pose = CFrame.Angles(0, 0, p.angle)
+		end
+		-- Newer avatars use AnimationConstraint where older ones use Motor6D.
+		if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
+			joint.Transform = joint.Transform:Lerp(pose, p.weight)
+		end
+	end
+end)
+
+return ThrowAnim
+]]></string>
+          </Properties>
+        </Item>
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="25">
+  <Item class="Workspace" referent="28">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>

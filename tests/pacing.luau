@@ -13,7 +13,7 @@ for r = 1, runs do
 		if zone > best then for k = best + 1, zone do z[k] = t end; best = zone end
 		local sp, tier = Logic.roll(math.random, zone, Config.Bits[st.bit].luck, st.throws == 0 and Config.FIRST_THROW_TIER or 1)
 		Logic.add(st, sp, tier); st.throws += 1
-		local dt = Logic.flightTime(d) + Logic.revealTime(tier) + 1.5
+		local dt = Config.WINDUP_SECONDS + Logic.flightTime(d) + Logic.revealTime(tier) + 1.5
 		local train = dt * 1.5
 		st.power += Config.Trainers[st.trainer].gain * train
 		st.cash += Logic.income(st) * (dt + train)
