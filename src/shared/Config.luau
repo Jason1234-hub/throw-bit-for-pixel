@@ -75,4 +75,9 @@ function Config.slotCost(currentSlots: number): number
 	return 100 * 8 ^ (currentSlots - Config.START_SLOTS)
 end
 
+-- Reboot: start over for a permanent bonus. Pixels, rack size and the index stay.
+Config.REBOOT_POWER = 2e6 -- about when Cloud Server opens, 45 minutes in
+Config.REBOOT_POWER_GROWTH = 1.6 -- each one needs this much more than the one before
+Config.REBOOT_BONUS = 0.5 -- +50% cash and Power per reboot
+
 return Config

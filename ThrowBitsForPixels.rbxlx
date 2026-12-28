@@ -219,6 +219,11 @@ function Config.slotCost(currentSlots: number): number
 	return 100 * 8 ^ (currentSlots - Config.START_SLOTS)
 end
 
+-- Reboot: start over for a permanent bonus. Pixels, rack size and the index stay.
+Config.REBOOT_POWER = 2e6 -- about when Cloud Server opens, 45 minutes in
+Config.REBOOT_POWER_GROWTH = 1.6 -- each one needs this much more than the one before
+Config.REBOOT_BONUS = 0.5 -- +50% cash and Power per reboot
+
 return Config
 ]]></string>
         </Properties>
@@ -521,6 +526,7 @@ export type State = {
 	slots: number,
 	throws: number,
 	lastSeen: number,
+	reboots: number,
 	inv: { [string]: number }, -- "species:tier" -> how many you own
 	index: { [string]: boolean }, -- everything ever collected
 }
@@ -529,7 +535,7 @@ export type Entry = { key: string, species: number, tier: number, income: number
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
-		throws = 0, lastSeen = 0, inv = {}, index = {},
+		throws = 0, lastSeen = 0, reboots = 0, inv = {}, index = {},
 	}
 end
 
@@ -567,6 +573,7 @@ function Logic.sanitize(raw: any): State
 	st.slots = num("slots", Config.START_SLOTS, Config.MAX_SLOTS, true)
 	st.throws = num("throws", 0, 1e15, true)
 	st.lastSeen = num("lastSeen", 0, 1e12, true)
+	st.reboots = num("reboots", 0, 1e4, true)
 	for key, count in (if type(raw.inv) == "table" then raw.inv else {}) :: any do
 		if type(key) == "string" and Logic.parseKey(key) and type(count) == "number" and (count :: number) >= 1 then
 			st.inv[key] = math.floor(count)
@@ -667,14 +674,36 @@ function Logic.add(st: State, species: number, tier: number): boolean
 	return isNew
 end
 
+-- Multiplies all cash and Power earned.
+function Logic.rebootBonus(reboots: number): number
+	return 1 + reboots * Config.REBOOT_BONUS
+end
+
+function Logic.rebootPower(st: State): number
+	return Config.REBOOT_POWER * Config.REBOOT_POWER_GROWTH ^ st.reboots
+end
+
+-- Starts over with a bigger bonus. Pixels stay, and so does the rack: if it shrank,
+-- the best pixels would count as spares and could be sold by accident.
+function Logic.reboot(st: State): boolean
+	if st.power < Logic.rebootPower(st) then
+		return false
+	end
+	local fresh = Logic.newState()
+	st.cash, st.power, st.bit, st.trainer = fresh.cash, fresh.power, fresh.bit, fresh.trainer
+	st.reboots += 1
+	return true
+end
+
 -- The pen always shows your best pixels, one entry per slot.
 function Logic.pen(st: State): { Entry }
 	local all: { Entry } = {}
+	local bonus = Logic.rebootBonus(st.reboots)
 	for key, count in st.inv do
 		local species, tier = Logic.parseKey(key)
 		if species and tier then
 			for _ = 1, math.min(count, st.slots) do
-				table.insert(all, { key = key, species = species, tier = tier, income = Logic.incomeOf(species, tier) })
+				table.insert(all, { key = key, species = species, tier = tier, income = Logic.incomeOf(species, tier) * bonus })
 			end
 		end
 	end
@@ -710,7 +739,7 @@ local function leftovers(st: State): ({ [string]: number }, number, number)
 		local species, tier = Logic.parseKey(key)
 		if extra > 0 and species and tier then
 			sold += extra
-			value += extra * Logic.incomeOf(species, tier) * Config.SELL_SECONDS
+			value += extra * Logic.incomeOf(species, tier) * Logic.rebootBonus(st.reboots) * Config.SELL_SECONDS
 		end
 	end
 	return keep, value, sold
@@ -1278,6 +1307,7 @@ return Sprites
           <string name="Source"><![CDATA[--!strict
 -- The server decides everything: distance, rolls, money, purchases.
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1288,6 +1318,7 @@ local Layout = require(Shared.Layout)
 local Logic = require(Shared.Logic)
 local PixelModel = require(Shared.PixelModel)
 local Sprites = require(Shared.Sprites)
+local Saves = require(script.Parent.Saves)
 local World = require(script.Parent.World)
 local Remotes = ReplicatedStorage.Remotes
 
@@ -1295,6 +1326,7 @@ type Session = {
 	state: Logic.State,
 	plot: number,
 	canSave: boolean,
+	visit: string, -- names this visit in the save lock
 	busyUntil: number,
 	lastAction: number,
 	penKeys: { string },
@@ -1318,36 +1350,23 @@ do
 	end
 end
 
--- Returns data, succeeded. A failed load must never overwrite a real save.
-local function load(player: Player): (any, boolean)
-	local ds = store
-	if not ds then
-		return nil, false
-	end
-	for attempt = 1, 3 do
-		local ok, result = pcall(function()
-			return ds:GetAsync("p" .. player.UserId)
-		end)
-		if ok then
-			return result, true
-		end
-		warn("Load failed:", result)
-		task.wait(attempt)
-	end
-	return nil, false
-end
+local leave: (Player) -> ()
 
-local function save(player: Player, s: Session)
+-- close = true when the player is done here, so another server may open the save.
+local function save(player: Player, s: Session, close: boolean)
 	local ds = store
 	if not ds or not s.canSave then
 		return
 	end
 	s.state.lastSeen = os.time()
-	local ok, err = pcall(function()
-		ds:SetAsync("p" .. player.UserId, s.state, { player.UserId })
-	end)
-	if not ok then
-		warn("Save failed:", err)
+	if close then
+		s.canSave = false
+	end
+	local result = Saves.write(ds, "p" .. player.UserId, player.UserId, s.visit, s.state, close)
+	if result == "lost" and s.canSave then
+		-- Playing on would only lose the progress made from here.
+		s.canSave = false
+		player:Kick("Your save was opened in another server. Please rejoin!")
 	end
 end
 
@@ -1470,13 +1489,24 @@ local function join(player: Player)
 		return
 	end
 	plotUsed[plot] = true
-	local raw, loaded = load(player)
+	local ds, visit = store, HttpService:GenerateGUID(false)
+	local raw, loaded = nil, false
+	if ds then
+		raw, loaded = Saves.open(ds, "p" .. player.UserId, player.UserId, visit, function()
+			Remotes.Notice:FireClient(player, "Finishing the save from your last server...")
+		end, function()
+			return player.Parent ~= nil
+		end)
+	end
 	if not player.Parent then -- left while loading
 		plotUsed[plot] = nil
+		if ds and loaded then
+			Saves.write(ds, "p" .. player.UserId, player.UserId, visit, nil, true)
+		end
 		return
 	end
 	local s: Session = {
-		state = Logic.sanitize(raw), plot = plot, canSave = loaded, busyUntil = 0,
+		state = Logic.sanitize(raw), plot = plot, canSave = loaded, visit = visit, busyUntil = 0,
 		lastAction = 0, penKeys = {}, passes = {},
 	}
 	sessions[player] = s
@@ -1484,7 +1514,7 @@ local function join(player: Player)
 
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
-	for _, name in { "Cash", "Power" } do
+	for _, name in { "Cash", "Power", "Reboots" } do
 		local v = Instance.new("StringValue")
 		v.Name = name
 		v.Parent = stats
@@ -1522,7 +1552,7 @@ local function join(player: Player)
 	send(player, s)
 end
 
-local function leave(player: Player)
+function leave(player: Player)
 	local s = sessions[player]
 	if not s then
 		return
@@ -1531,7 +1561,7 @@ local function leave(player: Player)
 	World.pen(s.plot):ClearAllChildren()
 	World.setOwner(s.plot, nil)
 	plotUsed[s.plot] = nil
-	save(player, s)
+	save(player, s, true)
 end
 
 Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown)
@@ -1584,6 +1614,27 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 		if player.Character then
 			player.Character:PivotTo(Layout.spawnCFrame(s.plot))
 		end
+	elseif kind == "reboot" then
+		if os.clock() < s.busyUntil then
+			Remotes.Notice:FireClient(player, "Wait for your throw to finish!", "error")
+		elseif not Logic.reboot(s.state) then
+			Remotes.Notice:FireClient(player, "You need " .. Logic.short(Logic.rebootPower(s.state)) .. " Power to reboot!", "error")
+		else
+			s.penKeys = {} -- every price tag in the rack changes
+			drawPen(s)
+			holdBit(player)
+			if player.Character then
+				player.Character:PivotTo(Layout.spawnCFrame(s.plot))
+			end
+			for _, other in Players:GetPlayers() do
+				if other == player then
+					Remotes.Notice:FireClient(player, "", "reboot")
+				else
+					Remotes.Notice:FireClient(other, player.DisplayName .. " did Reboot " .. s.state.reboots .. "!", "rare")
+				end
+			end
+			task.spawn(save, player, s, false)
+		end
 	elseif kind == "bit" or kind == "trainer" or kind == "slots" then
 		if not Logic.buy(s.state, kind) then
 			Remotes.Notice:FireClient(player, "Not enough cash!", "error")
@@ -1619,12 +1670,13 @@ task.spawn(function() -- income and training, once a second
 		for player, s in sessions do
 			s.state.cash += income(s) * dt
 			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
-				s.state.power += Config.Trainers[s.state.trainer].gain * dt * multiplier(s, Config.PASS_2X_POWER)
+				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.rebootBonus(s.state.reboots) * multiplier(s, Config.PASS_2X_POWER)
 			end
 			local stats = player:FindFirstChild("leaderstats")
 			if stats then
 				(stats:FindFirstChild("Cash") :: StringValue).Value = Logic.short(math.floor(s.state.cash));
-				(stats:FindFirstChild("Power") :: StringValue).Value = Logic.short(math.floor(s.state.power))
+				(stats:FindFirstChild("Power") :: StringValue).Value = Logic.short(math.floor(s.state.power));
+				(stats:FindFirstChild("Reboots") :: StringValue).Value = tostring(s.state.reboots)
 			end
 			send(player, s)
 		end
@@ -1635,22 +1687,18 @@ task.spawn(function() -- autosave
 	while true do
 		task.wait(90)
 		for player, s in table.clone(sessions) do
-			task.spawn(save, player, s)
+			task.spawn(save, player, s, false)
 		end
 	end
 end)
 
 game:BindToClose(function()
-	local pending = 0
-	for player, s in table.clone(sessions) do
-		pending += 1
-		task.spawn(function()
-			save(player, s)
-			pending -= 1
-		end)
+	for player in table.clone(sessions) do
+		task.spawn(leave, player)
 	end
-	local deadline = os.clock() + 25
-	while pending > 0 and os.clock() < deadline do
+	-- Also waits for players who left just before the server closed.
+	local deadline = os.clock() + 28
+	while Saves.busy() and os.clock() < deadline do
 		task.wait(0.1)
 	end
 end)
@@ -2655,6 +2703,114 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="34">
+        <Properties>
+          <string name="Name">Saves</string>
+          <string name="Source"><![CDATA[--!strict
+-- Saving that is safe between servers. Each save carries a lock naming the visit that has it open:
+-- a server may only write while the lock is its own, so an old server can never undo newer progress.
+local Saves = {}
+
+export type Result = "ok" | "lost" | "failed"
+
+Saves.WAIT_SECONDS = 45 -- how long to let another server finish saving before taking over
+Saves.STALE_SECONDS = 300 -- a lock this old was left by a server that crashed (autosave renews it every 90)
+Saves.RETRY_SECONDS = 4
+
+-- Replaced by tests/saves.luau.
+Saves.now = os.time
+Saves.wait = function(seconds: number)
+	task.wait(seconds)
+end
+
+local running = 0 -- requests in progress; the server must not close before they end
+
+local function request(ds: any, key: string, userId: number, change: (any) -> any): (boolean, any)
+	running += 1
+	local ok, result = pcall(function()
+		return ds:UpdateAsync(key, function(old)
+			local new = change(old)
+			if new == nil then
+				return nil -- leaves the save untouched
+			end
+			return new, { userId }
+		end)
+	end)
+	running -= 1
+	return ok, result
+end
+
+function Saves.busy(): boolean
+	return running > 0
+end
+
+-- Opens a save for this visit. Returns the data (nil for a new player) and whether it worked.
+-- onWait runs once if another server still has the save; stillHere is asked before each new try.
+function Saves.open(ds: any, key: string, userId: number, visit: string, onWait: () -> (), stillHere: () -> boolean): (any, boolean)
+	local began = Saves.now()
+	local errors, told = 0, false
+	while stillHere() do
+		local held = false
+		local data: any = nil
+		local ok, err = request(ds, key, userId, function(old)
+			local now = Saves.now()
+			local save = if type(old) == "table" then old else {}
+			local lock = save.lock
+			held = type(lock) == "table" and lock.visit ~= visit
+				and now - (tonumber(lock.at) or 0) < Saves.STALE_SECONDS
+				and now - began < Saves.WAIT_SECONDS
+			if held then
+				return nil
+			end
+			save.lock = { visit = visit, at = now }
+			data = save
+			return save
+		end)
+		if ok and not held then
+			return data, true
+		elseif not ok then
+			errors += 1
+			warn("Load failed:", err)
+			if errors >= 4 then
+				return nil, false
+			end
+		elseif not told then
+			told = true
+			onWait()
+		end
+		Saves.wait(Saves.RETRY_SECONDS)
+	end
+	return nil, false
+end
+
+-- Writes the state if this visit still has the save open. close = true also lets other servers have it.
+-- With no state it only closes. "lost" means another server took over, and nothing was written.
+function Saves.write(ds: any, key: string, userId: number, visit: string, state: any, close: boolean): Result
+	for attempt = 1, if close then 4 else 2 do
+		local lost = false
+		local ok, err = request(ds, key, userId, function(old)
+			local lock = if type(old) == "table" then old.lock else nil
+			lost = type(lock) ~= "table" or lock.visit ~= visit
+			if lost then
+				return nil
+			end
+			local new = table.clone(state or old)
+			new.lock = if close then nil else { visit = visit, at = Saves.now() }
+			return new
+		end)
+		if ok then
+			return if lost then "lost" else "ok"
+		end
+		warn("Save failed:", err)
+		Saves.wait(attempt * 2)
+	end
+	return "failed"
+end
+
+return Saves
+]]></string>
+        </Properties>
+      </Item>
       <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">World</string>
@@ -3648,7 +3804,12 @@ local function notice(text: string)
 		end
 	end)
 end
+local playReboot: () -> ()
 NoticeRemote.OnClientEvent:Connect(function(text: string, kind: string?)
+	if kind == "reboot" then
+		playReboot()
+		return
+	end
 	notice(text)
 	Juice.punch(noticeLabel, 1.3)
 	if kind == "error" then
@@ -3795,7 +3956,7 @@ local function drawIndex()
 			end
 			label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if found then sp.name else "???", 12, WHITE)
 			local count = st.inv[Logic.key(id, indexTier)] or 0
-			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 11, GREEN)
+			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier) * Logic.rebootBonus(st.reboots)) .. "/s\nown " .. count, 11, GREEN)
 			if i % 4 == 0 then -- spread the work so phones do not stutter
 				task.wait()
 				if indexDraw ~= mine then
@@ -3818,23 +3979,132 @@ for i, tier in Config.Tiers do
 	end).TextSize = 18
 end
 
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -124), "SHOP", BLUE, function()
+---------------------------------------------------------------- Reboot
+local rebootPanel = panel("REBOOT")
+local rebootNow = label(rebootPanel, UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 58), "", 24, WHITE)
+local rebootNext = label(rebootPanel, UDim2.new(1, -30, 0, 60), UDim2.fromOffset(15, 92), "", 38, GREEN)
+for i, side in {
+	{ "STARTS OVER", "Cash\nPower\nBits and fans", PINK },
+	{ "YOU KEEP", "Pixels and rack\nIndex\nGame passes", GREEN },
+} do
+	local box = frame(rebootPanel, UDim2.fromOffset(308, 140), UDim2.fromOffset(15 + (i - 1) * 322, 166), PANEL)
+	label(box, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 8), side[1] :: string, 22, side[3] :: Color3)
+	label(box, UDim2.new(1, 0, 0, 90), UDim2.fromOffset(0, 42), side[2] :: string, 20, WHITE)
+end
+local rebootBar = frame(rebootPanel, UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 324), PANEL)
+outline(rebootBar, 3)
+local rebootFill = frame(rebootBar, UDim2.fromScale(0, 1), UDim2.fromScale(0, 0), BLUE)
+local rebootNeed = label(rebootBar, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), "", 18, WHITE)
+rebootNeed.ZIndex = 2
+local rebootSure = 0 -- the first press only asks; a second one within 4 seconds does it
+local rebootGo: TextButton
+local function drawReboot()
+	local st = state
+	if not st then
+		return
+	end
+	local need = Logic.rebootPower(st)
+	local ready = st.power >= need
+	rebootNow.Text = if st.reboots > 0 then "Reboots: " .. st.reboots .. "   Bonus now: x" .. Logic.rebootBonus(st.reboots) else "Start over, but stronger:"
+	rebootNext.Text = "x" .. Logic.rebootBonus(st.reboots + 1) .. " CASH AND POWER FOREVER"
+	rebootFill.Size = UDim2.fromScale(math.min(st.power / need, 1), 1)
+	rebootFill.BackgroundColor3 = if ready then GREEN else BLUE
+	rebootNeed.Text = Logic.short(math.floor(st.power)) .. " / " .. Logic.short(need) .. " POWER"
+	rebootGo.Text = if not ready then "NOT READY YET" elseif os.clock() < rebootSure then "SURE? PRESS AGAIN" else "REBOOT"
+	rebootGo.BackgroundColor3 = if ready then PINK else Color3.fromRGB(110, 110, 125)
+end
+rebootGo = button(rebootPanel, UDim2.fromOffset(340, 70), UDim2.new(0.5, -170, 0, 384), "", PINK, function()
+	local st = state
+	if not st or revealing then
+		return
+	elseif st.power < Logic.rebootPower(st) or os.clock() < rebootSure then
+		rebootSure = 0
+		ActionRemote:FireServer("reboot")
+	else
+		rebootSure = os.clock() + 4
+		Sfx.play("ping", 7)
+		task.delay(4.05, drawReboot)
+	end
+	drawReboot()
+end)
+rebootGo.TextSize = 28
+
+-- The screen shuts off like an old monitor, then starts up again.
+function playReboot()
+	if openPanel then
+		openPanel.Visible = false
+		openPanel = nil
+	end
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "Reboot"
+	screen.IgnoreGuiInset = true
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 10
+	screen.Parent = gui.Parent
+	local info = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	local lids = {}
+	for i = 0, 1 do -- two black lids meet in the middle
+		local lid = frame(screen, UDim2.fromScale(1, 0), UDim2.fromScale(0, i), Color3.new(0, 0, 0))
+		lid.AnchorPoint = Vector2.new(0, i)
+		TweenService:Create(lid, info, { Size = UDim2.fromScale(1, 0.5) }):Play()
+		table.insert(lids, lid)
+	end
+	Sfx.play("sweep")
+	task.wait(0.32)
+	local line = frame(screen, UDim2.new(1, 0, 0, 4), UDim2.fromScale(0.5, 0.5), WHITE)
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	TweenService:Create(line, TweenInfo.new(0.25), { Size = UDim2.fromOffset(0, 4) }):Play()
+	task.wait(0.35)
+	line:Destroy()
+	local text = label(screen, UDim2.fromScale(0.8, 0.5), UDim2.fromScale(0.1, 0.25), "", math.floor(30 * uiScale.Scale), GREEN)
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	local reboots = if state then state.reboots else 1
+	for i, row in { "PIXEL OS", "Clearing cash and power... OK", "Loading pixels... OK", "Reboot " .. reboots .. ": x" .. Logic.rebootBonus(reboots) .. " CASH AND POWER" } do
+		text.Text ..= (if i > 1 then "\n" else "") .. "> " .. row
+		Sfx.play("ping", i * 3 - 5, 0.7)
+		task.wait(if i == 4 then 0.9 else 0.35)
+	end
+	text:Destroy()
+	for _, lid in lids do
+		TweenService:Create(lid, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 0) }):Play()
+	end
+	notice("REBOOT " .. reboots .. "!  x" .. Logic.rebootBonus(reboots) .. " CASH AND POWER")
+	noticeLabel.TextColor3 = YELLOW
+	Juice.punch(noticeLabel, 1.6)
+	Sfx.play("victory")
+	local character = player.Character
+	if character then
+		local at = character:GetPivot().Position
+		Juice.burst(at, { YELLOW, PINK, BLUE, GREEN }, 50, 40, 0.9, true)
+		Juice.shockwave(at - Vector3.new(0, 2.5, 0), YELLOW, 40)
+	end
+	task.wait(0.4)
+	screen:Destroy()
+end
+
+button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
 	toggle(shop)
 end)
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -60), "INDEX", PINK, function()
+button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -92), "INDEX", PINK, function()
 	drawIndex()
 	toggle(indexPanel)
 end)
-local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 4), "SELL", GREEN, function()
+local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -28), "SELL", GREEN, function()
 	ActionRemote:FireServer("sell")
 end)
 sellButton.TextSize = 17
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 68), "HOME", PANEL, function()
+button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
+local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
+	rebootSure = 0
+	drawReboot()
+	toggle(rebootPanel)
+end)
+rebootButton.TextSize = 20
 local soundButton: TextButton
-soundButton = button(gui, UDim2.fromOffset(120, 36), UDim2.new(0, 14, 0.5, 132), "SOUND: ON", PANEL, function()
+soundButton = button(gui, UDim2.fromOffset(120, 36), UDim2.new(0, 14, 0.5, 164), "SOUND: ON", PANEL, function()
 	soundButton.Text = Sfx.nextMode()
 	Sfx.play("click")
 end)
@@ -3845,6 +4115,8 @@ local function goal(st: Logic.State): string
 		return "Press THROW, then press again when the marker hits the middle!"
 	elseif st.power < 20 then
 		return "Stand on the orange OVERCLOCK pad to gain Power and throw further"
+	elseif st.power >= Logic.rebootPower(st) then
+		return "REBOOT is ready: x" .. Logic.rebootBonus(st.reboots + 1) .. " cash and Power forever!"
 	elseif st.trainer == 1 then
 		return "Buy a Desk Fan in the SHOP for $" .. Logic.short(Config.Trainers[2].cost)
 	elseif st.bit == 1 then
@@ -3867,7 +4139,15 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.punch(infoLabel, 1.35)
 	end
 	shownIncome = income
-	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power))
+	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if st.reboots > 0 then "    BONUS x" .. Logic.rebootBonus(st.reboots) else "")
+	local wasReady = rebootButton.BackgroundColor3 == PINK
+	local ready = st.power >= Logic.rebootPower(st)
+	rebootButton.BackgroundColor3 = if ready then PINK else PANEL
+	if ready and not wasReady then
+		Juice.punch(rebootButton, 1.5)
+		Sfx.jingle({ 0, 7, 12 }, 0.08, 0.7)
+	end
+	drawReboot()
 	local character = player.Character
 	if gained > 0 and character then -- training on the pad
 		local at = character:GetPivot().Position
@@ -3885,7 +4165,9 @@ local function applyState(st: Logic.State, income: number, plot: number)
 	rows.bit.sub.Text = if nextBit then "Luck x" .. bit.luck .. " > x" .. nextBit.luck else "Luck x" .. bit.luck
 	local trainer, nextTrainer = Config.Trainers[st.trainer], Config.Trainers[st.trainer + 1]
 	rows.trainer.title.Text = if nextTrainer then nextTrainer.name else trainer.name .. " (MAX)"
-	rows.trainer.sub.Text = if nextTrainer then "Power +" .. trainer.gain .. "/s > +" .. nextTrainer.gain .. "/s" else "Power +" .. trainer.gain .. "/s"
+	local bonus = Logic.rebootBonus(st.reboots)
+	local gain = "Power +" .. Logic.short(trainer.gain * bonus) .. "/s"
+	rows.trainer.sub.Text = if nextTrainer then gain .. " > +" .. Logic.short(nextTrainer.gain * bonus) .. "/s" else gain
 	rows.slots.title.Text = "Bigger Rack"
 	rows.slots.sub.Text = st.slots .. " / " .. Config.MAX_SLOTS .. " pixels earning cash"
 	for kind, row in rows do
@@ -4259,7 +4541,7 @@ local function playThrow(who: Player, fx: Fx)
 		task.wait(step)
 		revealTop.Text = Config.Tiers[fx.tier].name .. " " .. Sprites.List[fx.species].name
 		revealSub.TextColor3 = WHITE
-		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier)) .. "/s"
+		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier) * Logic.rebootBonus(if state then state.reboots else 0)) .. "/s"
 		Juice.punch(revealTop, 1.4)
 		Juice.punch(revealSub, 1.6)
 		Sfx.play("pop")

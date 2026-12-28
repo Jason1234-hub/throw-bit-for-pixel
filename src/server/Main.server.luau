@@ -1,6 +1,7 @@
 --!strict
 -- The server decides everything: distance, rolls, money, purchases.
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +12,7 @@ local Layout = require(Shared.Layout)
 local Logic = require(Shared.Logic)
 local PixelModel = require(Shared.PixelModel)
 local Sprites = require(Shared.Sprites)
+local Saves = require(script.Parent.Saves)
 local World = require(script.Parent.World)
 local Remotes = ReplicatedStorage.Remotes
 
@@ -18,6 +20,7 @@ type Session = {
 	state: Logic.State,
 	plot: number,
 	canSave: boolean,
+	visit: string, -- names this visit in the save lock
 	busyUntil: number,
 	lastAction: number,
 	penKeys: { string },
@@ -41,36 +44,23 @@ do
 	end
 end
 
--- Returns data, succeeded. A failed load must never overwrite a real save.
-local function load(player: Player): (any, boolean)
-	local ds = store
-	if not ds then
-		return nil, false
-	end
-	for attempt = 1, 3 do
-		local ok, result = pcall(function()
-			return ds:GetAsync("p" .. player.UserId)
-		end)
-		if ok then
-			return result, true
-		end
-		warn("Load failed:", result)
-		task.wait(attempt)
-	end
-	return nil, false
-end
+local leave: (Player) -> ()
 
-local function save(player: Player, s: Session)
+-- close = true when the player is done here, so another server may open the save.
+local function save(player: Player, s: Session, close: boolean)
 	local ds = store
 	if not ds or not s.canSave then
 		return
 	end
 	s.state.lastSeen = os.time()
-	local ok, err = pcall(function()
-		ds:SetAsync("p" .. player.UserId, s.state, { player.UserId })
-	end)
-	if not ok then
-		warn("Save failed:", err)
+	if close then
+		s.canSave = false
+	end
+	local result = Saves.write(ds, "p" .. player.UserId, player.UserId, s.visit, s.state, close)
+	if result == "lost" and s.canSave then
+		-- Playing on would only lose the progress made from here.
+		s.canSave = false
+		player:Kick("Your save was opened in another server. Please rejoin!")
 	end
 end
 
@@ -193,13 +183,24 @@ local function join(player: Player)
 		return
 	end
 	plotUsed[plot] = true
-	local raw, loaded = load(player)
+	local ds, visit = store, HttpService:GenerateGUID(false)
+	local raw, loaded = nil, false
+	if ds then
+		raw, loaded = Saves.open(ds, "p" .. player.UserId, player.UserId, visit, function()
+			Remotes.Notice:FireClient(player, "Finishing the save from your last server...")
+		end, function()
+			return player.Parent ~= nil
+		end)
+	end
 	if not player.Parent then -- left while loading
 		plotUsed[plot] = nil
+		if ds and loaded then
+			Saves.write(ds, "p" .. player.UserId, player.UserId, visit, nil, true)
+		end
 		return
 	end
 	local s: Session = {
-		state = Logic.sanitize(raw), plot = plot, canSave = loaded, busyUntil = 0,
+		state = Logic.sanitize(raw), plot = plot, canSave = loaded, visit = visit, busyUntil = 0,
 		lastAction = 0, penKeys = {}, passes = {},
 	}
 	sessions[player] = s
@@ -207,7 +208,7 @@ local function join(player: Player)
 
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
-	for _, name in { "Cash", "Power" } do
+	for _, name in { "Cash", "Power", "Reboots" } do
 		local v = Instance.new("StringValue")
 		v.Name = name
 		v.Parent = stats
@@ -245,7 +246,7 @@ local function join(player: Player)
 	send(player, s)
 end
 
-local function leave(player: Player)
+function leave(player: Player)
 	local s = sessions[player]
 	if not s then
 		return
@@ -254,7 +255,7 @@ local function leave(player: Player)
 	World.pen(s.plot):ClearAllChildren()
 	World.setOwner(s.plot, nil)
 	plotUsed[s.plot] = nil
-	save(player, s)
+	save(player, s, true)
 end
 
 Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown)
@@ -307,6 +308,27 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 		if player.Character then
 			player.Character:PivotTo(Layout.spawnCFrame(s.plot))
 		end
+	elseif kind == "reboot" then
+		if os.clock() < s.busyUntil then
+			Remotes.Notice:FireClient(player, "Wait for your throw to finish!", "error")
+		elseif not Logic.reboot(s.state) then
+			Remotes.Notice:FireClient(player, "You need " .. Logic.short(Logic.rebootPower(s.state)) .. " Power to reboot!", "error")
+		else
+			s.penKeys = {} -- every price tag in the rack changes
+			drawPen(s)
+			holdBit(player)
+			if player.Character then
+				player.Character:PivotTo(Layout.spawnCFrame(s.plot))
+			end
+			for _, other in Players:GetPlayers() do
+				if other == player then
+					Remotes.Notice:FireClient(player, "", "reboot")
+				else
+					Remotes.Notice:FireClient(other, player.DisplayName .. " did Reboot " .. s.state.reboots .. "!", "rare")
+				end
+			end
+			task.spawn(save, player, s, false)
+		end
 	elseif kind == "bit" or kind == "trainer" or kind == "slots" then
 		if not Logic.buy(s.state, kind) then
 			Remotes.Notice:FireClient(player, "Not enough cash!", "error")
@@ -342,12 +364,13 @@ task.spawn(function() -- income and training, once a second
 		for player, s in sessions do
 			s.state.cash += income(s) * dt
 			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
-				s.state.power += Config.Trainers[s.state.trainer].gain * dt * multiplier(s, Config.PASS_2X_POWER)
+				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.rebootBonus(s.state.reboots) * multiplier(s, Config.PASS_2X_POWER)
 			end
 			local stats = player:FindFirstChild("leaderstats")
 			if stats then
 				(stats:FindFirstChild("Cash") :: StringValue).Value = Logic.short(math.floor(s.state.cash));
-				(stats:FindFirstChild("Power") :: StringValue).Value = Logic.short(math.floor(s.state.power))
+				(stats:FindFirstChild("Power") :: StringValue).Value = Logic.short(math.floor(s.state.power));
+				(stats:FindFirstChild("Reboots") :: StringValue).Value = tostring(s.state.reboots)
 			end
 			send(player, s)
 		end
@@ -358,22 +381,18 @@ task.spawn(function() -- autosave
 	while true do
 		task.wait(90)
 		for player, s in table.clone(sessions) do
-			task.spawn(save, player, s)
+			task.spawn(save, player, s, false)
 		end
 	end
 end)
 
 game:BindToClose(function()
-	local pending = 0
-	for player, s in table.clone(sessions) do
-		pending += 1
-		task.spawn(function()
-			save(player, s)
-			pending -= 1
-		end)
+	for player in table.clone(sessions) do
+		task.spawn(leave, player)
 	end
-	local deadline = os.clock() + 25
-	while pending > 0 and os.clock() < deadline do
+	-- Also waits for players who left just before the server closed.
+	local deadline = os.clock() + 28
+	while Saves.busy() and os.clock() < deadline do
 		task.wait(0.1)
 	end
 end)

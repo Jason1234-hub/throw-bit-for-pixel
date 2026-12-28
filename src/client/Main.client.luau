@@ -133,7 +133,12 @@ local function notice(text: string)
 		end
 	end)
 end
+local playReboot: () -> ()
 NoticeRemote.OnClientEvent:Connect(function(text: string, kind: string?)
+	if kind == "reboot" then
+		playReboot()
+		return
+	end
 	notice(text)
 	Juice.punch(noticeLabel, 1.3)
 	if kind == "error" then
@@ -280,7 +285,7 @@ local function drawIndex()
 			end
 			label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if found then sp.name else "???", 12, WHITE)
 			local count = st.inv[Logic.key(id, indexTier)] or 0
-			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier)) .. "/s\nown " .. count, 11, GREEN)
+			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier) * Logic.rebootBonus(st.reboots)) .. "/s\nown " .. count, 11, GREEN)
 			if i % 4 == 0 then -- spread the work so phones do not stutter
 				task.wait()
 				if indexDraw ~= mine then
@@ -303,23 +308,132 @@ for i, tier in Config.Tiers do
 	end).TextSize = 18
 end
 
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -124), "SHOP", BLUE, function()
+---------------------------------------------------------------- Reboot
+local rebootPanel = panel("REBOOT")
+local rebootNow = label(rebootPanel, UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 58), "", 24, WHITE)
+local rebootNext = label(rebootPanel, UDim2.new(1, -30, 0, 60), UDim2.fromOffset(15, 92), "", 38, GREEN)
+for i, side in {
+	{ "STARTS OVER", "Cash\nPower\nBits and fans", PINK },
+	{ "YOU KEEP", "Pixels and rack\nIndex\nGame passes", GREEN },
+} do
+	local box = frame(rebootPanel, UDim2.fromOffset(308, 140), UDim2.fromOffset(15 + (i - 1) * 322, 166), PANEL)
+	label(box, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 8), side[1] :: string, 22, side[3] :: Color3)
+	label(box, UDim2.new(1, 0, 0, 90), UDim2.fromOffset(0, 42), side[2] :: string, 20, WHITE)
+end
+local rebootBar = frame(rebootPanel, UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 324), PANEL)
+outline(rebootBar, 3)
+local rebootFill = frame(rebootBar, UDim2.fromScale(0, 1), UDim2.fromScale(0, 0), BLUE)
+local rebootNeed = label(rebootBar, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), "", 18, WHITE)
+rebootNeed.ZIndex = 2
+local rebootSure = 0 -- the first press only asks; a second one within 4 seconds does it
+local rebootGo: TextButton
+local function drawReboot()
+	local st = state
+	if not st then
+		return
+	end
+	local need = Logic.rebootPower(st)
+	local ready = st.power >= need
+	rebootNow.Text = if st.reboots > 0 then "Reboots: " .. st.reboots .. "   Bonus now: x" .. Logic.rebootBonus(st.reboots) else "Start over, but stronger:"
+	rebootNext.Text = "x" .. Logic.rebootBonus(st.reboots + 1) .. " CASH AND POWER FOREVER"
+	rebootFill.Size = UDim2.fromScale(math.min(st.power / need, 1), 1)
+	rebootFill.BackgroundColor3 = if ready then GREEN else BLUE
+	rebootNeed.Text = Logic.short(math.floor(st.power)) .. " / " .. Logic.short(need) .. " POWER"
+	rebootGo.Text = if not ready then "NOT READY YET" elseif os.clock() < rebootSure then "SURE? PRESS AGAIN" else "REBOOT"
+	rebootGo.BackgroundColor3 = if ready then PINK else Color3.fromRGB(110, 110, 125)
+end
+rebootGo = button(rebootPanel, UDim2.fromOffset(340, 70), UDim2.new(0.5, -170, 0, 384), "", PINK, function()
+	local st = state
+	if not st or revealing then
+		return
+	elseif st.power < Logic.rebootPower(st) or os.clock() < rebootSure then
+		rebootSure = 0
+		ActionRemote:FireServer("reboot")
+	else
+		rebootSure = os.clock() + 4
+		Sfx.play("ping", 7)
+		task.delay(4.05, drawReboot)
+	end
+	drawReboot()
+end)
+rebootGo.TextSize = 28
+
+-- The screen shuts off like an old monitor, then starts up again.
+function playReboot()
+	if openPanel then
+		openPanel.Visible = false
+		openPanel = nil
+	end
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "Reboot"
+	screen.IgnoreGuiInset = true
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 10
+	screen.Parent = gui.Parent
+	local info = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	local lids = {}
+	for i = 0, 1 do -- two black lids meet in the middle
+		local lid = frame(screen, UDim2.fromScale(1, 0), UDim2.fromScale(0, i), Color3.new(0, 0, 0))
+		lid.AnchorPoint = Vector2.new(0, i)
+		TweenService:Create(lid, info, { Size = UDim2.fromScale(1, 0.5) }):Play()
+		table.insert(lids, lid)
+	end
+	Sfx.play("sweep")
+	task.wait(0.32)
+	local line = frame(screen, UDim2.new(1, 0, 0, 4), UDim2.fromScale(0.5, 0.5), WHITE)
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	TweenService:Create(line, TweenInfo.new(0.25), { Size = UDim2.fromOffset(0, 4) }):Play()
+	task.wait(0.35)
+	line:Destroy()
+	local text = label(screen, UDim2.fromScale(0.8, 0.5), UDim2.fromScale(0.1, 0.25), "", math.floor(30 * uiScale.Scale), GREEN)
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	local reboots = if state then state.reboots else 1
+	for i, row in { "PIXEL OS", "Clearing cash and power... OK", "Loading pixels... OK", "Reboot " .. reboots .. ": x" .. Logic.rebootBonus(reboots) .. " CASH AND POWER" } do
+		text.Text ..= (if i > 1 then "\n" else "") .. "> " .. row
+		Sfx.play("ping", i * 3 - 5, 0.7)
+		task.wait(if i == 4 then 0.9 else 0.35)
+	end
+	text:Destroy()
+	for _, lid in lids do
+		TweenService:Create(lid, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 0) }):Play()
+	end
+	notice("REBOOT " .. reboots .. "!  x" .. Logic.rebootBonus(reboots) .. " CASH AND POWER")
+	noticeLabel.TextColor3 = YELLOW
+	Juice.punch(noticeLabel, 1.6)
+	Sfx.play("victory")
+	local character = player.Character
+	if character then
+		local at = character:GetPivot().Position
+		Juice.burst(at, { YELLOW, PINK, BLUE, GREEN }, 50, 40, 0.9, true)
+		Juice.shockwave(at - Vector3.new(0, 2.5, 0), YELLOW, 40)
+	end
+	task.wait(0.4)
+	screen:Destroy()
+end
+
+button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
 	toggle(shop)
 end)
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -60), "INDEX", PINK, function()
+button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -92), "INDEX", PINK, function()
 	drawIndex()
 	toggle(indexPanel)
 end)
-local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 4), "SELL", GREEN, function()
+local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -28), "SELL", GREEN, function()
 	ActionRemote:FireServer("sell")
 end)
 sellButton.TextSize = 17
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 68), "HOME", PANEL, function()
+button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
+local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
+	rebootSure = 0
+	drawReboot()
+	toggle(rebootPanel)
+end)
+rebootButton.TextSize = 20
 local soundButton: TextButton
-soundButton = button(gui, UDim2.fromOffset(120, 36), UDim2.new(0, 14, 0.5, 132), "SOUND: ON", PANEL, function()
+soundButton = button(gui, UDim2.fromOffset(120, 36), UDim2.new(0, 14, 0.5, 164), "SOUND: ON", PANEL, function()
 	soundButton.Text = Sfx.nextMode()
 	Sfx.play("click")
 end)
@@ -330,6 +444,8 @@ local function goal(st: Logic.State): string
 		return "Press THROW, then press again when the marker hits the middle!"
 	elseif st.power < 20 then
 		return "Stand on the orange OVERCLOCK pad to gain Power and throw further"
+	elseif st.power >= Logic.rebootPower(st) then
+		return "REBOOT is ready: x" .. Logic.rebootBonus(st.reboots + 1) .. " cash and Power forever!"
 	elseif st.trainer == 1 then
 		return "Buy a Desk Fan in the SHOP for $" .. Logic.short(Config.Trainers[2].cost)
 	elseif st.bit == 1 then
@@ -352,7 +468,15 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.punch(infoLabel, 1.35)
 	end
 	shownIncome = income
-	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power))
+	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if st.reboots > 0 then "    BONUS x" .. Logic.rebootBonus(st.reboots) else "")
+	local wasReady = rebootButton.BackgroundColor3 == PINK
+	local ready = st.power >= Logic.rebootPower(st)
+	rebootButton.BackgroundColor3 = if ready then PINK else PANEL
+	if ready and not wasReady then
+		Juice.punch(rebootButton, 1.5)
+		Sfx.jingle({ 0, 7, 12 }, 0.08, 0.7)
+	end
+	drawReboot()
 	local character = player.Character
 	if gained > 0 and character then -- training on the pad
 		local at = character:GetPivot().Position
@@ -370,7 +494,9 @@ local function applyState(st: Logic.State, income: number, plot: number)
 	rows.bit.sub.Text = if nextBit then "Luck x" .. bit.luck .. " > x" .. nextBit.luck else "Luck x" .. bit.luck
 	local trainer, nextTrainer = Config.Trainers[st.trainer], Config.Trainers[st.trainer + 1]
 	rows.trainer.title.Text = if nextTrainer then nextTrainer.name else trainer.name .. " (MAX)"
-	rows.trainer.sub.Text = if nextTrainer then "Power +" .. trainer.gain .. "/s > +" .. nextTrainer.gain .. "/s" else "Power +" .. trainer.gain .. "/s"
+	local bonus = Logic.rebootBonus(st.reboots)
+	local gain = "Power +" .. Logic.short(trainer.gain * bonus) .. "/s"
+	rows.trainer.sub.Text = if nextTrainer then gain .. " > +" .. Logic.short(nextTrainer.gain * bonus) .. "/s" else gain
 	rows.slots.title.Text = "Bigger Rack"
 	rows.slots.sub.Text = st.slots .. " / " .. Config.MAX_SLOTS .. " pixels earning cash"
 	for kind, row in rows do
@@ -744,7 +870,7 @@ local function playThrow(who: Player, fx: Fx)
 		task.wait(step)
 		revealTop.Text = Config.Tiers[fx.tier].name .. " " .. Sprites.List[fx.species].name
 		revealSub.TextColor3 = WHITE
-		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier)) .. "/s"
+		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier) * Logic.rebootBonus(if state then state.reboots else 0)) .. "/s"
 		Juice.punch(revealTop, 1.4)
 		Juice.punch(revealSub, 1.6)
 		Sfx.play("pop")

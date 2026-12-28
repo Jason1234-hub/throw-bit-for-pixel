@@ -53,6 +53,14 @@ assert(c == 4 and v == 4 * 30, c .. " " .. v); assert(Logic.income(st) == before
 assert(not Logic.buy(st, "nonsense")); assert(not Logic.buy(st, "bit"))
 st.cash = 150; assert(Logic.buy(st, "bit") and st.bit == 2 and st.cash == 0)
 st.bit = #Config.Bits; st.cash = 1e20; assert(not Logic.buy(st, "bit"))
+-- reboot
+local rb = Logic.newState(); Logic.add(rb, 1, 7); rb.slots = 9; rb.throws = 5; rb.cash = 5; rb.bit = 3; rb.trainer = 4
+rb.power = Logic.rebootPower(rb) - 1; assert(not Logic.reboot(rb) and rb.cash == 5 and rb.reboots == 0)
+local need, earned = Logic.rebootPower(rb), Logic.income(rb)
+rb.power = need; assert(Logic.reboot(rb) and rb.reboots == 1)
+assert(rb.cash == 0 and rb.power == 10 and rb.bit == 1 and rb.trainer == 1 and rb.slots == 9 and rb.throws == 5)
+assert(rb.inv["1:7"] == 1 and rb.index["1:7"] and Logic.income(rb) == earned * 1.5 and Logic.rebootPower(rb) > need)
+assert(Logic.sanitize(rb).reboots == 1 and Logic.sanitize({ cash = 3 }).reboots == 0)
 -- bad saves
 local bad = Logic.sanitize({ cash = 0/0, power = -5, bit = 99, inv = { ["99:1"] = 5, ["1:2"] = 2.7, [3] = 1 }, index = "x" })
 assert(bad.cash == 0 and bad.power == 10 and bad.bit == 8 and bad.inv["1:2"] == 2 and bad.inv["99:1"] == nil)

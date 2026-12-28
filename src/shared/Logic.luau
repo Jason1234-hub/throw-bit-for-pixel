@@ -13,6 +13,7 @@ export type State = {
 	slots: number,
 	throws: number,
 	lastSeen: number,
+	reboots: number,
 	inv: { [string]: number }, -- "species:tier" -> how many you own
 	index: { [string]: boolean }, -- everything ever collected
 }
@@ -21,7 +22,7 @@ export type Entry = { key: string, species: number, tier: number, income: number
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
-		throws = 0, lastSeen = 0, inv = {}, index = {},
+		throws = 0, lastSeen = 0, reboots = 0, inv = {}, index = {},
 	}
 end
 
@@ -59,6 +60,7 @@ function Logic.sanitize(raw: any): State
 	st.slots = num("slots", Config.START_SLOTS, Config.MAX_SLOTS, true)
 	st.throws = num("throws", 0, 1e15, true)
 	st.lastSeen = num("lastSeen", 0, 1e12, true)
+	st.reboots = num("reboots", 0, 1e4, true)
 	for key, count in (if type(raw.inv) == "table" then raw.inv else {}) :: any do
 		if type(key) == "string" and Logic.parseKey(key) and type(count) == "number" and (count :: number) >= 1 then
 			st.inv[key] = math.floor(count)
@@ -159,14 +161,36 @@ function Logic.add(st: State, species: number, tier: number): boolean
 	return isNew
 end
 
+-- Multiplies all cash and Power earned.
+function Logic.rebootBonus(reboots: number): number
+	return 1 + reboots * Config.REBOOT_BONUS
+end
+
+function Logic.rebootPower(st: State): number
+	return Config.REBOOT_POWER * Config.REBOOT_POWER_GROWTH ^ st.reboots
+end
+
+-- Starts over with a bigger bonus. Pixels stay, and so does the rack: if it shrank,
+-- the best pixels would count as spares and could be sold by accident.
+function Logic.reboot(st: State): boolean
+	if st.power < Logic.rebootPower(st) then
+		return false
+	end
+	local fresh = Logic.newState()
+	st.cash, st.power, st.bit, st.trainer = fresh.cash, fresh.power, fresh.bit, fresh.trainer
+	st.reboots += 1
+	return true
+end
+
 -- The pen always shows your best pixels, one entry per slot.
 function Logic.pen(st: State): { Entry }
 	local all: { Entry } = {}
+	local bonus = Logic.rebootBonus(st.reboots)
 	for key, count in st.inv do
 		local species, tier = Logic.parseKey(key)
 		if species and tier then
 			for _ = 1, math.min(count, st.slots) do
-				table.insert(all, { key = key, species = species, tier = tier, income = Logic.incomeOf(species, tier) })
+				table.insert(all, { key = key, species = species, tier = tier, income = Logic.incomeOf(species, tier) * bonus })
 			end
 		end
 	end
@@ -202,7 +226,7 @@ local function leftovers(st: State): ({ [string]: number }, number, number)
 		local species, tier = Logic.parseKey(key)
 		if extra > 0 and species and tier then
 			sold += extra
-			value += extra * Logic.incomeOf(species, tier) * Config.SELL_SECONDS
+			value += extra * Logic.incomeOf(species, tier) * Logic.rebootBonus(st.reboots) * Config.SELL_SECONDS
 		end
 	end
 	return keep, value, sold
