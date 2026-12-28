@@ -17,7 +17,7 @@ Config.OFFLINE_MAX_SECONDS = 8 * 3600
 Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
 Config.PERFECT_BONUS = 1.25
 Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
-Config.WINDUP_SECONDS = 0.3 -- arm swing before the Bit leaves the hand
+Config.WINDUP_SECONDS = 0.8 -- the throwing animation before the Bit leaves the hand
 -- How often each creature in a zone appears, common first. Zones with fewer creatures share the rest.
 Config.SPECIES_CHANCE = { 34, 26, 18, 12, 7, 3 }
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier

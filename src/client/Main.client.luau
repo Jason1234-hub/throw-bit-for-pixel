@@ -526,6 +526,43 @@ local function releasePoint(character: Model?, plot: number): Vector3
 	return Layout.throwOrigin(plot)
 end
 
+-- Sparks and a ribbon of light on the hand while it swings.
+local function swingFx(character: Model, fx: Fx, mine: boolean)
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not hand or not hand:IsA("BasePart") or not root or not root:IsA("BasePart") then
+		return
+	end
+	local colors = BitFlight.colors(fx.bit)
+	local trail = BitFlight.addTrail(hand, colors, 0.55, 0.28)
+	trail.Enabled = false
+	task.delay(ThrowAnim.STEP_AT, function() -- the front foot lands and the arm starts to whip
+		trail.Enabled = true
+		local foot = root.Position + root.CFrame.LookVector * 2 - Vector3.yAxis * (root.Size.Y / 2 + 1.9)
+		Juice.burst(foot, zoneColors(1), if mine then 8 else 3, 11, 0.45, false)
+		if mine then
+			Sfx.play("impact", 9, 0.35)
+			Juice.shake(0.2)
+		end
+	end)
+	task.delay(Config.WINDUP_SECONDS + 0.25, function()
+		trail.Enabled = false
+		task.wait(0.3)
+		for _, o in { trail, trail.Attachment0, trail.Attachment1 } :: { any } do
+			o:Destroy()
+		end
+	end)
+	if mine then -- energy gathers in the hand
+		task.spawn(function()
+			local ends = os.clock() + ThrowAnim.STEP_AT
+			while os.clock() < ends and hand.Parent do
+				Juice.burst(hand.Position, colors, if fx.perfect then 3 else 1, 8, 0.35, true)
+				task.wait(0.07)
+			end
+		end)
+	end
+end
+
 -- Flies the bit to its landing spot.
 local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	local colors = BitFlight.colors(fx.bit)
@@ -533,7 +570,7 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	local height = 14 + fx.studs / Config.ZONE_LENGTH * 20
 	local start, last = os.clock(), os.clock()
 	local lastZone = 1
-	local cameraFrom = camera.CFrame
+	local cameraFrom = shot or camera.CFrame
 	while true do
 		local now = os.clock()
 		local age = now - start
@@ -544,7 +581,8 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 		if mine then
 			-- Glide from the normal camera into the chase view instead of cutting.
 			local chase = CFrame.lookAt(at + Vector3.new(0, 9, -24), at + Vector3.new(0, 0, 8))
-			local blend = math.min(age / 0.45, 1)
+			-- It holds on the thrower for a moment first, so the follow-through is seen.
+			local blend = math.clamp((age - 0.2) / 0.55, 0, 1)
 			shot = cameraFrom:Lerp(chase, blend * blend * (3 - 2 * blend))
 			camera.FieldOfView = BASE_FOV + 18 * math.sin(t * math.pi) -- feels faster mid-flight
 			local zone = Logic.zoneAt(math.max(at.Z, 0))
@@ -582,6 +620,26 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	end
 end
 
+-- Swings the camera round to the throwing-arm side, so the whole body can be seen throwing.
+local function watchThrow(at: Vector3)
+	local from = camera.CFrame
+	-- Beside the side wall there is less room, so it moves behind the thrower instead of into the wall.
+	local left = math.clamp(at.X + Layout.PLOTS * Layout.PLOT_WIDTH / 2 - 3, 0, 12)
+	local side = CFrame.lookAt(at + Vector3.new(-left, 2.2, -2 - math.sqrt(144 - left * left)), at + Vector3.new(0, 0.4, 2))
+	camera.CameraType = Enum.CameraType.Scriptable
+	local begun = os.clock()
+	while true do
+		local age = os.clock() - begun
+		if age >= Config.WINDUP_SECONDS - 0.02 then
+			break
+		end
+		local t = math.min(age / 0.35, 1)
+		-- Then creeps closer until the release.
+		shot = from:Lerp(side, t * t * (3 - 2 * t)) * CFrame.new(0, 0, -1.2 * age / Config.WINDUP_SECONDS)
+		RunService.RenderStepped:Wait()
+	end
+end
+
 local function playThrow(who: Player, fx: Fx)
 	local mine = who == player
 	local character = who.Character
@@ -600,11 +658,21 @@ local function playThrow(who: Player, fx: Fx)
 		end
 	end
 	Critters.scare(to, Config.WINDUP_SECONDS + fx.flight + reveal)
+	if character then
+		swingFx(character, fx, mine)
+		if mine then
+			local at = character:GetPivot().Position
+			character:PivotTo(CFrame.lookAt(at, at + Vector3.zAxis)) -- they may have turned while aiming
+			task.spawn(watchThrow, at)
+		end
+	end
 	ThrowAnim.throw(character)
 	local from = releasePoint(character, fx.plot)
 	showHeld(character, false)
+	Juice.burst(from, BitFlight.colors(fx.bit), if mine then (if fx.perfect then 22 else 12) else 4, 20, 0.6, true)
 	if mine then
 		camera.CameraType = Enum.CameraType.Scriptable
+		Juice.shake(if fx.perfect then 0.8 else 0.4)
 		Sfx.play("whoosh", if fx.perfect then 3 else 0)
 	end
 	fly(fx, from, to, mine)

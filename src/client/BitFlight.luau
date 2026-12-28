@@ -22,7 +22,7 @@ local function point(parent: Instance): Part
 	return p
 end
 
-local function addTrail(part: Part, colors: { Color3 }, width: number, seconds: number): Trail
+function BitFlight.addTrail(part: Part, colors: { Color3 }, width: number, seconds: number): Trail
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 	a0.Position, a1.Position = Vector3.new(0, width, 0), Vector3.new(0, -width, 0)
 	a0.Parent, a1.Parent = part, part
@@ -64,7 +64,7 @@ function BitFlight.start(bit: number, from: Vector3, parent: Instance, sparks: b
 	model.Parent = folder
 	local core = point(folder)
 	core.Position = from
-	addTrail(core, colors, art.trailWidth, art.trailTime)
+	BitFlight.addTrail(core, colors, art.trailWidth, art.trailTime)
 	local electrons: { Part } = {}
 	if art.effect == "orbit" then
 		for _ = 1, 3 do
@@ -73,7 +73,7 @@ function BitFlight.start(bit: number, from: Vector3, parent: Instance, sparks: b
 			e.Transparency = 0
 			e.Material = Enum.Material.Neon
 			e.Color = colors[1]
-			addTrail(e, { colors[1], colors[2] }, 0.3, 0.45)
+			BitFlight.addTrail(e, { colors[1], colors[2] }, 0.3, 0.45)
 			table.insert(electrons, e)
 		end
 	end

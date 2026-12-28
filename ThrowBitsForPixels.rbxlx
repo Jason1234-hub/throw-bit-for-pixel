@@ -161,7 +161,7 @@ Config.OFFLINE_MAX_SECONDS = 8 * 3600
 Config.PERFECT = 0.93 -- accuracy at or above this is a PERFECT throw
 Config.PERFECT_BONUS = 1.25
 Config.REVEAL_SECONDS = 2.2 -- shortest reveal; see Logic.revealTime
-Config.WINDUP_SECONDS = 0.3 -- arm swing before the Bit leaves the hand
+Config.WINDUP_SECONDS = 0.8 -- the throwing animation before the Bit leaves the hand
 -- How often each creature in a zone appears, common first. Zones with fewer creatures share the rest.
 Config.SPECIES_CHANCE = { 34, 26, 18, 12, 7, 3 }
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
@@ -3230,7 +3230,7 @@ local function point(parent: Instance): Part
 	return p
 end
 
-local function addTrail(part: Part, colors: { Color3 }, width: number, seconds: number): Trail
+function BitFlight.addTrail(part: Part, colors: { Color3 }, width: number, seconds: number): Trail
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 	a0.Position, a1.Position = Vector3.new(0, width, 0), Vector3.new(0, -width, 0)
 	a0.Parent, a1.Parent = part, part
@@ -3272,7 +3272,7 @@ function BitFlight.start(bit: number, from: Vector3, parent: Instance, sparks: b
 	model.Parent = folder
 	local core = point(folder)
 	core.Position = from
-	addTrail(core, colors, art.trailWidth, art.trailTime)
+	BitFlight.addTrail(core, colors, art.trailWidth, art.trailTime)
 	local electrons: { Part } = {}
 	if art.effect == "orbit" then
 		for _ = 1, 3 do
@@ -3281,7 +3281,7 @@ function BitFlight.start(bit: number, from: Vector3, parent: Instance, sparks: b
 			e.Transparency = 0
 			e.Material = Enum.Material.Neon
 			e.Color = colors[1]
-			addTrail(e, { colors[1], colors[2] }, 0.3, 0.45)
+			BitFlight.addTrail(e, { colors[1], colors[2] }, 0.3, 0.45)
 			table.insert(electrons, e)
 		end
 	end
@@ -4041,6 +4041,43 @@ local function releasePoint(character: Model?, plot: number): Vector3
 	return Layout.throwOrigin(plot)
 end
 
+-- Sparks and a ribbon of light on the hand while it swings.
+local function swingFx(character: Model, fx: Fx, mine: boolean)
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not hand or not hand:IsA("BasePart") or not root or not root:IsA("BasePart") then
+		return
+	end
+	local colors = BitFlight.colors(fx.bit)
+	local trail = BitFlight.addTrail(hand, colors, 0.55, 0.28)
+	trail.Enabled = false
+	task.delay(ThrowAnim.STEP_AT, function() -- the front foot lands and the arm starts to whip
+		trail.Enabled = true
+		local foot = root.Position + root.CFrame.LookVector * 2 - Vector3.yAxis * (root.Size.Y / 2 + 1.9)
+		Juice.burst(foot, zoneColors(1), if mine then 8 else 3, 11, 0.45, false)
+		if mine then
+			Sfx.play("impact", 9, 0.35)
+			Juice.shake(0.2)
+		end
+	end)
+	task.delay(Config.WINDUP_SECONDS + 0.25, function()
+		trail.Enabled = false
+		task.wait(0.3)
+		for _, o in { trail, trail.Attachment0, trail.Attachment1 } :: { any } do
+			o:Destroy()
+		end
+	end)
+	if mine then -- energy gathers in the hand
+		task.spawn(function()
+			local ends = os.clock() + ThrowAnim.STEP_AT
+			while os.clock() < ends and hand.Parent do
+				Juice.burst(hand.Position, colors, if fx.perfect then 3 else 1, 8, 0.35, true)
+				task.wait(0.07)
+			end
+		end)
+	end
+end
+
 -- Flies the bit to its landing spot.
 local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	local colors = BitFlight.colors(fx.bit)
@@ -4048,7 +4085,7 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	local height = 14 + fx.studs / Config.ZONE_LENGTH * 20
 	local start, last = os.clock(), os.clock()
 	local lastZone = 1
-	local cameraFrom = camera.CFrame
+	local cameraFrom = shot or camera.CFrame
 	while true do
 		local now = os.clock()
 		local age = now - start
@@ -4059,7 +4096,8 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 		if mine then
 			-- Glide from the normal camera into the chase view instead of cutting.
 			local chase = CFrame.lookAt(at + Vector3.new(0, 9, -24), at + Vector3.new(0, 0, 8))
-			local blend = math.min(age / 0.45, 1)
+			-- It holds on the thrower for a moment first, so the follow-through is seen.
+			local blend = math.clamp((age - 0.2) / 0.55, 0, 1)
 			shot = cameraFrom:Lerp(chase, blend * blend * (3 - 2 * blend))
 			camera.FieldOfView = BASE_FOV + 18 * math.sin(t * math.pi) -- feels faster mid-flight
 			local zone = Logic.zoneAt(math.max(at.Z, 0))
@@ -4097,6 +4135,26 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 	end
 end
 
+-- Swings the camera round to the throwing-arm side, so the whole body can be seen throwing.
+local function watchThrow(at: Vector3)
+	local from = camera.CFrame
+	-- Beside the side wall there is less room, so it moves behind the thrower instead of into the wall.
+	local left = math.clamp(at.X + Layout.PLOTS * Layout.PLOT_WIDTH / 2 - 3, 0, 12)
+	local side = CFrame.lookAt(at + Vector3.new(-left, 2.2, -2 - math.sqrt(144 - left * left)), at + Vector3.new(0, 0.4, 2))
+	camera.CameraType = Enum.CameraType.Scriptable
+	local begun = os.clock()
+	while true do
+		local age = os.clock() - begun
+		if age >= Config.WINDUP_SECONDS - 0.02 then
+			break
+		end
+		local t = math.min(age / 0.35, 1)
+		-- Then creeps closer until the release.
+		shot = from:Lerp(side, t * t * (3 - 2 * t)) * CFrame.new(0, 0, -1.2 * age / Config.WINDUP_SECONDS)
+		RunService.RenderStepped:Wait()
+	end
+end
+
 local function playThrow(who: Player, fx: Fx)
 	local mine = who == player
 	local character = who.Character
@@ -4115,11 +4173,21 @@ local function playThrow(who: Player, fx: Fx)
 		end
 	end
 	Critters.scare(to, Config.WINDUP_SECONDS + fx.flight + reveal)
+	if character then
+		swingFx(character, fx, mine)
+		if mine then
+			local at = character:GetPivot().Position
+			character:PivotTo(CFrame.lookAt(at, at + Vector3.zAxis)) -- they may have turned while aiming
+			task.spawn(watchThrow, at)
+		end
+	end
 	ThrowAnim.throw(character)
 	local from = releasePoint(character, fx.plot)
 	showHeld(character, false)
+	Juice.burst(from, BitFlight.colors(fx.bit), if mine then (if fx.perfect then 22 else 12) else 4, 20, 0.6, true)
 	if mine then
 		camera.CameraType = Enum.CameraType.Scriptable
+		Juice.shake(if fx.perfect then 0.8 else 0.4)
 		Sfx.play("whoosh", if fx.perfect then 3 else 0)
 	end
 	fly(fx, from, to, mine)
@@ -4442,76 +4510,218 @@ return Sfx
           <Properties>
             <string name="Name">ThrowAnim</string>
             <string name="Source"><![CDATA[--!strict
--- Throwing animation made in code (no uploaded animation needed).
--- Blends the right arm over whatever Roblox's own animations are doing. R15 and R6.
+-- Full-body throwing animation made in code (no uploaded animation needed).
+-- Aim stance -> coil with the knee up -> step -> whip and release -> follow-through.
+-- Blends over whatever Roblox's own animations are doing. Works on R15 and R6.
 local RunService = game:GetService("RunService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local ThrowAnim = {}
 
-type Pose = { angle: number, weight: number, toAngle: number, toWeight: number, speed: number, version: number }
-local poses: { [Model]: Pose } = {}
+type Pose = { [string]: CFrame }
+type Key = { at: number, pose: Pose, ease: (number) -> number }
+type State = {
+	joints: { [string]: Instance }, root: BasePart?, r6: boolean,
+	mode: string, clock: number, weight: number, now: Pose, from: Pose, version: number,
+}
+local states: { [Model]: State } = {}
 
-local COCKED = math.rad(170) -- arm straight up; keep below 180 or the blend flips direction
-local FOLLOW = math.rad(35) -- arm swung through to the front
-
-local function set(character: Model, angle: number, weight: number, speed: number): Pose
-	local p = poses[character]
-	if not p then
-		p = { angle = math.rad(90), weight = 0, toAngle = 0, toWeight = 0, speed = 0, version = 0 }
-		poses[character] = p
-	end
-	p.toAngle, p.toWeight, p.speed = angle, weight, speed
-	p.version += 1
-	return p
+---------------------------------------------------------------- Poses (degrees; the character looks along -Z)
+local function turn(x: number, y: number, z: number): CFrame
+	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+end
+-- raise: 0 hangs down, 90 straight out. forward: swings it to the front. twist: rolls the forearm up (-) or down (+).
+local function rightArm(forward: number, raise: number, twist: number): CFrame
+	return turn(0, forward, 0) * turn(0, 0, raise) * turn(0, twist, 0)
+end
+local function leftArm(forward: number, raise: number, twist: number): CFrame
+	return turn(0, -forward, 0) * turn(0, 0, -raise) * turn(0, -twist, 0)
+end
+-- Hips, chest and head together. lean: toward the target (+) or away from it (-). The head keeps facing the target.
+local function body(pose: Pose, offset: Vector3, hips: number, chest: number, lean: number): Pose
+	pose.Root = CFrame.new(offset) * turn(0, hips, 0)
+	pose.Waist = turn(0, -hips, 0) * turn(-lean, 0, 0) * turn(0, hips + chest, 0)
+	pose.Neck = turn(0, -(hips + chest) * 0.85, 0) * turn(lean * 0.6, 0, 0)
+	return pose
 end
 
--- Arm goes back and stays there.
+local AIM = body({
+	RightShoulder = rightArm(-15, 85, -105), RightElbow = turn(100, 0, 0), RightWrist = turn(-15, 0, 0),
+	LeftShoulder = leftArm(5, 88, 0), LeftElbow = turn(8, 0, 0),
+	RightHip = turn(28, 0, 12), RightKnee = turn(-52, 0, 0), RightAnkle = turn(24, 0, -12),
+	LeftHip = turn(22, 0, -16), LeftKnee = turn(-42, 0, 0), LeftAnkle = turn(20, 0, 16),
+}, Vector3.new(0, -0.3, 0.25), -50, -25, -6)
+
+local COIL = body({
+	RightShoulder = rightArm(-30, 80, -95), RightElbow = turn(115, 0, 0), RightWrist = turn(-25, 0, 0),
+	LeftShoulder = leftArm(15, 105, 0), LeftElbow = turn(15, 0, 0),
+	RightHip = turn(16, 0, 4), RightKnee = turn(-30, 0, 0), RightAnkle = turn(14, 0, -4),
+	LeftHip = turn(95, 0, 0), LeftKnee = turn(-105, 0, 0), LeftAnkle = turn(-15, 0, 0),
+}, Vector3.new(0, -0.1, 0.5), -65, -30, -16)
+
+local STEP = body({
+	RightShoulder = rightArm(-30, 98, -130), RightElbow = turn(95, 0, 0), RightWrist = turn(-35, 0, 0),
+	LeftShoulder = leftArm(30, 80, 0), LeftElbow = turn(30, 0, 0),
+	RightHip = turn(0, 35, 0) * turn(-24, 0, 0), RightKnee = turn(-22, 0, 0), RightAnkle = turn(18, 0, 0),
+	LeftHip = turn(0, 35, 0) * turn(44, 0, 0), LeftKnee = turn(-22, 0, 0), LeftAnkle = turn(-10, 0, 0),
+}, Vector3.new(0, -0.28, -0.5), -35, -45, -10)
+
+local RELEASE = body({
+	RightShoulder = rightArm(40, 152, -75), RightElbow = turn(12, 0, 0), RightWrist = turn(20, 0, 0),
+	LeftShoulder = leftArm(-20, 25, 0), LeftElbow = turn(100, 0, 0),
+	RightHip = turn(-38, 0, 0), RightKnee = turn(-25, 0, 0), RightAnkle = turn(-15, 0, 0),
+	LeftHip = turn(42, 0, 0), LeftKnee = turn(-40, 0, 0), LeftAnkle = turn(0, 0, 0),
+}, Vector3.new(0, -0.3, -1.1), 10, 20, 12)
+
+local FOLLOW = body({
+	RightShoulder = turn(0, 45, 0) * turn(38, 0, 0), RightElbow = turn(25, 0, 0), RightWrist = turn(25, 0, 0),
+	LeftShoulder = leftArm(-45, 45, 0), LeftElbow = turn(45, 0, 0),
+	RightHip = turn(-30, 0, 0), RightKnee = turn(-70, 0, 0), RightAnkle = turn(-25, 0, 0),
+	LeftHip = turn(48, 0, 0), LeftKnee = turn(-56, 0, 0), LeftAnkle = turn(10, 0, 0),
+}, Vector3.new(0, -0.32, -1.3), 25, 30, 40)
+
+local function smooth(t: number): number
+	return t * t * (3 - 2 * t)
+end
+local function speedUp(t: number): number
+	return t * t
+end
+local function slowDown(t: number): number
+	return 1 - (1 - t) ^ 3
+end
+
+local W = Config.WINDUP_SECONDS
+local KEYS: { Key } = {
+	{ at = W * 0.45, pose = COIL, ease = smooth },
+	{ at = W * 0.76, pose = STEP, ease = smooth },
+	{ at = W, pose = RELEASE, ease = speedUp },
+	{ at = W + 0.32, pose = FOLLOW, ease = slowDown },
+}
+ThrowAnim.STEP_AT = W * 0.76 -- the front foot lands
+local HOLD_UNTIL = W + 0.65
+
+---------------------------------------------------------------- Playing them
+local JOINTS = { "Root", "Waist", "Neck", "RightShoulder", "RightElbow", "RightWrist", "LeftShoulder", "LeftElbow",
+	"RightHip", "RightKnee", "RightAnkle", "LeftHip", "LeftKnee", "LeftAnkle" }
+local R6_NAMES: { [string]: string } = {
+	RootJoint = "Root", ["Right Shoulder"] = "RightShoulder", ["Left Shoulder"] = "LeftShoulder",
+	["Right Hip"] = "RightHip", ["Left Hip"] = "LeftHip",
+}
+local LOWER: { [string]: boolean } = {
+	Root = true, RightHip = true, RightKnee = true, RightAnkle = true, LeftHip = true, LeftKnee = true, LeftAnkle = true,
+}
+
+local function start(character: Model, mode: string): State
+	local s = states[character]
+	if not s then
+		local joints: { [string]: Instance } = {}
+		for _, d in character:GetDescendants() do
+			-- Newer avatars use AnimationConstraint where older ones use Motor6D.
+			if d:IsA("Motor6D") or d:IsA("AnimationConstraint") then
+				joints[R6_NAMES[d.Name] or d.Name] = d
+			end
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		s = {
+			joints = joints, root = if root and root:IsA("BasePart") then root else nil,
+			r6 = character:FindFirstChild("Torso") ~= nil,
+			mode = mode, clock = 0, weight = 0, now = {}, from = {}, version = 0,
+		}
+		states[character] = s
+	end
+	s.mode, s.clock, s.from = mode, 0, table.clone(s.now)
+	s.version += 1
+	return s
+end
+
+-- Takes the aiming stance and stays in it.
 function ThrowAnim.windUp(character: Model)
-	set(character, COCKED, 1, 14)
+	start(character, "aim")
 end
 
 function ThrowAnim.relax(character: Model)
-	set(character, FOLLOW, 0, 8)
+	if states[character] then
+		start(character, "relax")
+	end
 end
 
--- Winds up, swings, and returns at the moment the Bit leaves the hand.
+-- Plays the whole throw, and returns at the moment the Bit leaves the hand.
 function ThrowAnim.throw(character: Model?)
-	if not character then
-		task.wait(Config.WINDUP_SECONDS)
-		return
+	if character then
+		start(character, "throw")
 	end
-	set(character, COCKED, 1, 18)
-	task.wait(Config.WINDUP_SECONDS * 0.7)
-	local p = set(character, FOLLOW, 1, 26)
-	local version = p.version
-	task.wait(Config.WINDUP_SECONDS * 0.3)
-	task.delay(0.35, function()
-		if poses[character] == p and p.version == version then
-			ThrowAnim.relax(character)
+	task.wait(W)
+end
+
+local function mix(from: Pose, to: Pose, t: number, out: Pose)
+	for _, name in JOINTS do
+		out[name] = (from[name] or CFrame.identity):Lerp(to[name] or CFrame.identity, t)
+	end
+end
+
+local function step(s: State, dt: number)
+	s.clock += dt
+	if s.mode == "aim" then
+		mix(s.from, AIM, smooth(math.min(s.clock / 0.25, 1)), s.now)
+		-- Rocks gently on the back foot, so waiting on the meter does not look frozen.
+		local rock = math.sin(s.clock * 5)
+		s.now.Waist *= turn(0, rock * 4, 0)
+		s.now.RightShoulder *= turn(0, rock * 6, 0)
+	elseif s.mode == "throw" then
+		local from, begun = s.from, 0
+		for _, key in KEYS do
+			if s.clock < key.at then
+				mix(from, key.pose, key.ease((s.clock - begun) / (key.at - begun)), s.now)
+				break
+			end
+			from, begun = key.pose, key.at
 		end
-	end)
+		if s.clock >= HOLD_UNTIL then
+			s.mode = "relax"
+		elseif s.clock >= KEYS[#KEYS].at then
+			mix(FOLLOW, FOLLOW, 1, s.now)
+		end
+	end
+	local toWeight = if s.mode == "relax" then 0 else 1
+	s.weight += (toWeight - s.weight) * (1 - math.exp(-(if toWeight == 0 then 7 else 22) * dt))
+end
+
+-- Turns a pose into this joint's own axes (R6 joints are mounted sideways).
+local function apply(joint: Instance, pose: CFrame, weight: number)
+	if joint:IsA("Motor6D") then
+		local mount = joint.C0.Rotation
+		joint.Transform = joint.Transform:Lerp(mount:Inverse() * pose * mount, weight)
+	elseif joint:IsA("AnimationConstraint") then
+		local mount = if joint.Attachment0 then joint.Attachment0.CFrame.Rotation else CFrame.identity
+		joint.Transform = joint.Transform:Lerp(mount:Inverse() * pose * mount, weight)
+	end
 end
 
 -- Every frame, after Roblox has applied its walking and idle animations.
 RunService.PreSimulation:Connect(function(dt)
-	for character, p in poses do
-		local blend = 1 - math.exp(-p.speed * dt)
-		p.angle += (p.toAngle - p.angle) * blend
-		p.weight += (p.toWeight - p.weight) * blend
-		if not character.Parent or (p.toWeight == 0 and p.weight < 0.02) then
-			poses[character] = nil
+	for character, s in states do
+		step(s, dt)
+		if not character.Parent or (s.mode == "relax" and s.weight < 0.02) then
+			states[character] = nil
 			continue
 		end
-		local joint = character:FindFirstChild("RightShoulder", true)
-		local pose = CFrame.Angles(p.angle, 0, 0)
-		if not joint then -- R6 joints are turned sideways
-			joint = character:FindFirstChild("Right Shoulder", true)
-			pose = CFrame.Angles(0, 0, p.angle)
+		local speed, size = 0, 1
+		if s.root then
+			local v = s.root.AssemblyLinearVelocity
+			speed, size = Vector3.new(v.X, 0, v.Z).Magnitude, s.root.Size.Y / 2
 		end
-		-- Newer avatars use AnimationConstraint where older ones use Motor6D.
-		if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
-			joint.Transform = joint.Transform:Lerp(pose, p.weight)
+		local planted = 1 - math.clamp(speed / 8, 0, 1) -- while walking, the legs belong to the walk
+		for name, joint in s.joints do
+			local pose = s.now[name]
+			if pose then
+				if name == "Root" then
+					if s.r6 then -- no waist to turn or lean with
+						pose *= (s.now.Waist or CFrame.identity):Lerp(CFrame.identity, 0.5)
+					end
+					pose = pose.Rotation + pose.Position * size
+				end
+				apply(joint, pose, s.weight * (if LOWER[name] then planted else 1))
+			end
 		end
 	end
 end)
