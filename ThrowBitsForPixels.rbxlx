@@ -169,6 +169,8 @@ Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
 Config.PASS_2X_CASH = 0
 Config.PASS_2X_POWER = 0
+Config.PASS_AUTO_THROW = 0
+Config.AUTO_ACCURACY = 0.8 -- how well auto throw throws; below PERFECT, so throwing by hand stays better
 
 -- Each zone needs about 10x the Throw Power of the previous one.
 Config.Zones = {
@@ -1536,6 +1538,8 @@ type Session = {
 	lastAction: number,
 	penKeys: { string },
 	passes: { [number]: boolean },
+	auto: boolean, -- auto throw is switched on
+	aim: number, -- the zone auto throw aims at; 0 = as far as possible
 }
 local sessions: { [Player]: Session } = {}
 local plotUsed: { [number]: boolean } = {}
@@ -1583,8 +1587,27 @@ local function income(s: Session): number
 	return Logic.income(s.state) * multiplier(s, Config.PASS_2X_CASH)
 end
 
+local function ownsAuto(s: Session): boolean
+	return Config.PASS_AUTO_THROW ~= 0 and s.passes[Config.PASS_AUTO_THROW] == true
+end
+
+-- Asks Roblox which passes the player owns. If it can not answer, what was known stays.
+local function checkPasses(player: Player, s: Session)
+	for _, passId in { Config.PASS_2X_CASH, Config.PASS_2X_POWER, Config.PASS_AUTO_THROW } do
+		if passId ~= 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+			end)
+			if ok then
+				s.passes[passId] = owns
+			end
+		end
+	end
+	s.auto = s.auto and ownsAuto(s)
+end
+
 local function send(player: Player, s: Session)
-	Remotes.State:FireClient(player, s.state, income(s), s.plot)
+	Remotes.State:FireClient(player, s.state, income(s), s.plot, ownsAuto(s), s.auto)
 end
 
 -- Rebuilds only the pen slots whose pixel changed.
@@ -1713,7 +1736,7 @@ local function join(player: Player)
 	end
 	local s: Session = {
 		state = Logic.sanitize(raw), plot = plot, canSave = loaded, visit = visit, busyUntil = 0,
-		lastAction = 0, penKeys = {}, passes = {},
+		lastAction = 0, penKeys = {}, passes = {}, auto = false, aim = 0,
 	}
 	sessions[player] = s
 	World.setOwner(plot, player.DisplayName)
@@ -1738,14 +1761,7 @@ local function join(player: Player)
 	if player.Character then
 		task.spawn(toPlot, player, player.Character)
 	end
-	for _, passId in { Config.PASS_2X_CASH, Config.PASS_2X_POWER } do
-		if passId ~= 0 then
-			local ok, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-			end)
-			s.passes[passId] = ok and owns
-		end
-	end
+	checkPasses(player, s)
 	local offline = Logic.offlineCash(s.state, os.time()) * multiplier(s, Config.PASS_2X_CASH)
 	s.state.lastSeen = os.time()
 	if offline > 0 then
@@ -1770,15 +1786,11 @@ function leave(player: Player)
 	save(player, s, true)
 end
 
-Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, aim: unknown)
-	local s = sessions[player]
-	if not s or type(accuracy) ~= "number" or accuracy ~= accuracy or os.clock() < s.busyUntil then
-		return
-	end
-	if distanceTo(player, Layout.throwOrigin(s.plot)) > 45 then
-		Remotes.Notice:FireClient(player, "Go back to your own rack to throw!", "error")
-		return
-	end
+local function inReach(player: Player, s: Session): boolean
+	return distanceTo(player, Layout.throwOrigin(s.plot)) <= 45
+end
+
+local function throwBit(player: Player, s: Session, accuracy: number, aim: unknown)
 	local st = s.state
 	local acc = math.clamp(accuracy, 0, 1)
 	local power = st.power
@@ -1811,15 +1823,53 @@ Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, 
 			Remotes.Notice:FireAllClients(player.DisplayName .. " found a " .. Config.Tiers[tier].name .. " " .. Sprites.List[species].name .. "!!", "rare")
 		end
 	end)
+end
+
+Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, aim: unknown)
+	local s = sessions[player]
+	if not s or s.auto or type(accuracy) ~= "number" or accuracy ~= accuracy or os.clock() < s.busyUntil then
+		return
+	end
+	if not inReach(player, s) then
+		Remotes.Notice:FireClient(player, "Go back to your own rack to throw!", "error")
+		return
+	end
+	throwBit(player, s, accuracy, aim)
 end)
 
-Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
+-- Auto throw runs here, so only the pass can switch it on.
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for player, s in sessions do
+			-- The pause lets the thrower see the field, and reach the menus, between throws.
+			if s.auto and ownsAuto(s) and os.clock() > s.busyUntil + 1 and inReach(player, s) then
+				throwBit(player, s, Config.AUTO_ACCURACY, s.aim)
+			end
+		end
+	end
+end)
+
+Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unknown)
 	local s = sessions[player]
+	if s and kind == "aim" then
+		s.aim = if type(value) == "number" and Config.Zones[value] then value else 0
+		return
+	end
 	if not s or type(kind) ~= "string" or os.clock() - s.lastAction < 0.1 then
 		return
 	end
 	s.lastAction = os.clock()
-	if kind == "sell" then
+	if kind == "autoOn" then
+		if ownsAuto(s) then
+			s.auto = true
+			if not inReach(player, s) then
+				Remotes.Notice:FireClient(player, "Auto throw starts when you are back at your rack")
+			end
+		end
+	elseif kind == "autoOff" then
+		s.auto = false
+	elseif kind == "sell" then
 		local value, count = Logic.sellExtras(s.state)
 		Remotes.Notice:FireClient(player, if count > 0 then "Sold " .. count .. " pixels for $" .. Logic.short(value) else "No spare pixels to sell", if count > 0 then "sell" else "error")
 	elseif kind == "home" then
@@ -1873,10 +1923,10 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 	send(player, s)
 end)
 
-MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _, bought)
 	local s = sessions[player]
 	if bought and s then
-		s.passes[passId] = true
+		checkPasses(player, s) -- the event alone is not proof of a purchase
 		send(player, s)
 	end
 end)
@@ -1904,6 +1954,15 @@ task.spawn(function() -- income and training, once a second
 				(stats:FindFirstChild("Reboots") :: StringValue).Value = tostring(s.state.reboots)
 			end
 			send(player, s)
+		end
+	end
+end)
+
+task.spawn(function() -- refunds and free trials can end a pass while playing
+	while true do
+		task.wait(300)
+		for player, s in table.clone(sessions) do
+			task.spawn(checkPasses, player, s)
 		end
 	end
 end)
@@ -4121,7 +4180,7 @@ local function drawBitIcon(bit: number)
 	end
 end
 local oddsLabel = label(shop, UDim2.new(1, -30, 0, 70), UDim2.fromOffset(15, 340), "", 17, WHITE)
-for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER } } do
+for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER }, { "AUTO THROW", Config.PASS_AUTO_THROW } } do
 	local name, id = pass[1] :: string, pass[2] :: number
 	if id ~= 0 then
 		button(shop, UDim2.fromOffset(200, 48), UDim2.fromOffset(15 + (i - 1) * 215, 420), name, BLUE, function()
@@ -4441,6 +4500,7 @@ end
 
 local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
 	rebootSure = 0
+	ActionRemote:FireServer("autoOff") -- a Reboot can not start during a throw
 	drawReboot()
 	toggle(rebootPanel)
 end)
@@ -4560,7 +4620,9 @@ end
 -- The server counts a new pixel as soon as it is thrown. Cash and the index would give it
 -- away mid-air, so the latest state is kept here until the reveal is over.
 local waiting: { st: Logic.State, income: number, plot: number }? = nil
-StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number)
+local setAuto: (boolean, boolean) -> ()
+StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number, owns: boolean, auto: boolean)
+	setAuto(owns, auto)
 	if revealing then
 		waiting = { st = st, income = income, plot = plot }
 	else
@@ -4597,8 +4659,14 @@ local function markerPosition(): number
 	return if t <= 1 then t else 2 - t
 end
 
+local autoOwned, autoOn = false, false
 local throwButton: TextButton
 local function pressThrow()
+	if autoOn then -- the big button also stops auto throw
+		ActionRemote:FireServer("autoOff")
+		Sfx.play("click")
+		return
+	end
 	if os.clock() < lockedUntil or not state then
 		return
 	end
@@ -4638,7 +4706,35 @@ local aimButton = button(gui, UDim2.fromOffset(210, 54), UDim2.new(0.5, 136, 1, 
 end)
 aimButton.TextSize = 15
 aimButton.Visible = false
+local autoButton = button(gui, UDim2.fromOffset(210, 54), UDim2.new(0.5, -346, 1, -85), "", BLUE, function()
+	Sfx.play("click")
+	if autoOwned then
+		ActionRemote:FireServer(if autoOn then "autoOff" else "autoOn")
+	else
+		MarketplaceService:PromptGamePassPurchase(player, Config.PASS_AUTO_THROW)
+	end
+end)
+autoButton.TextSize = 18
+autoButton.Visible = Config.PASS_AUTO_THROW ~= 0
+function setAuto(owned: boolean, on: boolean)
+	if on and aiming then -- drop a throw that was being timed by hand
+		aiming = false
+		meter.Visible = false
+	end
+	if on ~= autoOn or owned ~= autoOwned then
+		Juice.punch(autoButton, 1.2)
+	end
+	autoOwned, autoOn = owned, on
+	autoButton.Text = if not owned then "AUTO THROW\nGET THE PASS" elseif on then "AUTO: ON" else "AUTO: OFF"
+	autoButton.BackgroundColor3 = if not owned then BLUE elseif on then GREEN else PANEL
+	if not aiming then
+		throwButton.Text = if on then "STOP AUTO" else "THROW"
+	end
+	throwButton.TextSize = if on then 28 else 38
+end
+setAuto(false, false)
 function setAim(zone: number)
+	ActionRemote:FireServer("aim", zone)
 	aimZone = zone
 	aimButton.Visible = zone > 0
 	if zone > 0 then
@@ -5022,7 +5118,7 @@ RunService.RenderStepped:Connect(function(dt)
 			Sfx.play("ping", 7, 0.5)
 		end
 	end
-	throwButton.BackgroundColor3 = if os.clock() < lockedUntil then Color3.fromRGB(110, 110, 125) else PINK
+	throwButton.BackgroundColor3 = if os.clock() < lockedUntil and not autoOn then Color3.fromRGB(110, 110, 125) else PINK
 	if state then -- cash rolls up instead of jumping
 		shownCash += (state.cash - shownCash) * math.min(1, dt * 10)
 		if math.abs(state.cash - shownCash) < 1 then

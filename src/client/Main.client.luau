@@ -225,7 +225,7 @@ local function drawBitIcon(bit: number)
 	end
 end
 local oddsLabel = label(shop, UDim2.new(1, -30, 0, 70), UDim2.fromOffset(15, 340), "", 17, WHITE)
-for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER } } do
+for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER }, { "AUTO THROW", Config.PASS_AUTO_THROW } } do
 	local name, id = pass[1] :: string, pass[2] :: number
 	if id ~= 0 then
 		button(shop, UDim2.fromOffset(200, 48), UDim2.fromOffset(15 + (i - 1) * 215, 420), name, BLUE, function()
@@ -545,6 +545,7 @@ end
 
 local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
 	rebootSure = 0
+	ActionRemote:FireServer("autoOff") -- a Reboot can not start during a throw
 	drawReboot()
 	toggle(rebootPanel)
 end)
@@ -664,7 +665,9 @@ end
 -- The server counts a new pixel as soon as it is thrown. Cash and the index would give it
 -- away mid-air, so the latest state is kept here until the reveal is over.
 local waiting: { st: Logic.State, income: number, plot: number }? = nil
-StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number)
+local setAuto: (boolean, boolean) -> ()
+StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number, owns: boolean, auto: boolean)
+	setAuto(owns, auto)
 	if revealing then
 		waiting = { st = st, income = income, plot = plot }
 	else
@@ -701,8 +704,14 @@ local function markerPosition(): number
 	return if t <= 1 then t else 2 - t
 end
 
+local autoOwned, autoOn = false, false
 local throwButton: TextButton
 local function pressThrow()
+	if autoOn then -- the big button also stops auto throw
+		ActionRemote:FireServer("autoOff")
+		Sfx.play("click")
+		return
+	end
 	if os.clock() < lockedUntil or not state then
 		return
 	end
@@ -742,7 +751,35 @@ local aimButton = button(gui, UDim2.fromOffset(210, 54), UDim2.new(0.5, 136, 1, 
 end)
 aimButton.TextSize = 15
 aimButton.Visible = false
+local autoButton = button(gui, UDim2.fromOffset(210, 54), UDim2.new(0.5, -346, 1, -85), "", BLUE, function()
+	Sfx.play("click")
+	if autoOwned then
+		ActionRemote:FireServer(if autoOn then "autoOff" else "autoOn")
+	else
+		MarketplaceService:PromptGamePassPurchase(player, Config.PASS_AUTO_THROW)
+	end
+end)
+autoButton.TextSize = 18
+autoButton.Visible = Config.PASS_AUTO_THROW ~= 0
+function setAuto(owned: boolean, on: boolean)
+	if on and aiming then -- drop a throw that was being timed by hand
+		aiming = false
+		meter.Visible = false
+	end
+	if on ~= autoOn or owned ~= autoOwned then
+		Juice.punch(autoButton, 1.2)
+	end
+	autoOwned, autoOn = owned, on
+	autoButton.Text = if not owned then "AUTO THROW\nGET THE PASS" elseif on then "AUTO: ON" else "AUTO: OFF"
+	autoButton.BackgroundColor3 = if not owned then BLUE elseif on then GREEN else PANEL
+	if not aiming then
+		throwButton.Text = if on then "STOP AUTO" else "THROW"
+	end
+	throwButton.TextSize = if on then 28 else 38
+end
+setAuto(false, false)
 function setAim(zone: number)
+	ActionRemote:FireServer("aim", zone)
 	aimZone = zone
 	aimButton.Visible = zone > 0
 	if zone > 0 then
@@ -1126,7 +1163,7 @@ RunService.RenderStepped:Connect(function(dt)
 			Sfx.play("ping", 7, 0.5)
 		end
 	end
-	throwButton.BackgroundColor3 = if os.clock() < lockedUntil then Color3.fromRGB(110, 110, 125) else PINK
+	throwButton.BackgroundColor3 = if os.clock() < lockedUntil and not autoOn then Color3.fromRGB(110, 110, 125) else PINK
 	if state then -- cash rolls up instead of jumping
 		shownCash += (state.cash - shownCash) * math.min(1, dt * 10)
 		if math.abs(state.cash - shownCash) < 1 then

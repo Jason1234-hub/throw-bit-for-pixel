@@ -25,6 +25,8 @@ type Session = {
 	lastAction: number,
 	penKeys: { string },
 	passes: { [number]: boolean },
+	auto: boolean, -- auto throw is switched on
+	aim: number, -- the zone auto throw aims at; 0 = as far as possible
 }
 local sessions: { [Player]: Session } = {}
 local plotUsed: { [number]: boolean } = {}
@@ -72,8 +74,27 @@ local function income(s: Session): number
 	return Logic.income(s.state) * multiplier(s, Config.PASS_2X_CASH)
 end
 
+local function ownsAuto(s: Session): boolean
+	return Config.PASS_AUTO_THROW ~= 0 and s.passes[Config.PASS_AUTO_THROW] == true
+end
+
+-- Asks Roblox which passes the player owns. If it can not answer, what was known stays.
+local function checkPasses(player: Player, s: Session)
+	for _, passId in { Config.PASS_2X_CASH, Config.PASS_2X_POWER, Config.PASS_AUTO_THROW } do
+		if passId ~= 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+			end)
+			if ok then
+				s.passes[passId] = owns
+			end
+		end
+	end
+	s.auto = s.auto and ownsAuto(s)
+end
+
 local function send(player: Player, s: Session)
-	Remotes.State:FireClient(player, s.state, income(s), s.plot)
+	Remotes.State:FireClient(player, s.state, income(s), s.plot, ownsAuto(s), s.auto)
 end
 
 -- Rebuilds only the pen slots whose pixel changed.
@@ -202,7 +223,7 @@ local function join(player: Player)
 	end
 	local s: Session = {
 		state = Logic.sanitize(raw), plot = plot, canSave = loaded, visit = visit, busyUntil = 0,
-		lastAction = 0, penKeys = {}, passes = {},
+		lastAction = 0, penKeys = {}, passes = {}, auto = false, aim = 0,
 	}
 	sessions[player] = s
 	World.setOwner(plot, player.DisplayName)
@@ -227,14 +248,7 @@ local function join(player: Player)
 	if player.Character then
 		task.spawn(toPlot, player, player.Character)
 	end
-	for _, passId in { Config.PASS_2X_CASH, Config.PASS_2X_POWER } do
-		if passId ~= 0 then
-			local ok, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-			end)
-			s.passes[passId] = ok and owns
-		end
-	end
+	checkPasses(player, s)
 	local offline = Logic.offlineCash(s.state, os.time()) * multiplier(s, Config.PASS_2X_CASH)
 	s.state.lastSeen = os.time()
 	if offline > 0 then
@@ -259,15 +273,11 @@ function leave(player: Player)
 	save(player, s, true)
 end
 
-Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, aim: unknown)
-	local s = sessions[player]
-	if not s or type(accuracy) ~= "number" or accuracy ~= accuracy or os.clock() < s.busyUntil then
-		return
-	end
-	if distanceTo(player, Layout.throwOrigin(s.plot)) > 45 then
-		Remotes.Notice:FireClient(player, "Go back to your own rack to throw!", "error")
-		return
-	end
+local function inReach(player: Player, s: Session): boolean
+	return distanceTo(player, Layout.throwOrigin(s.plot)) <= 45
+end
+
+local function throwBit(player: Player, s: Session, accuracy: number, aim: unknown)
 	local st = s.state
 	local acc = math.clamp(accuracy, 0, 1)
 	local power = st.power
@@ -300,15 +310,53 @@ Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, 
 			Remotes.Notice:FireAllClients(player.DisplayName .. " found a " .. Config.Tiers[tier].name .. " " .. Sprites.List[species].name .. "!!", "rare")
 		end
 	end)
+end
+
+Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, aim: unknown)
+	local s = sessions[player]
+	if not s or s.auto or type(accuracy) ~= "number" or accuracy ~= accuracy or os.clock() < s.busyUntil then
+		return
+	end
+	if not inReach(player, s) then
+		Remotes.Notice:FireClient(player, "Go back to your own rack to throw!", "error")
+		return
+	end
+	throwBit(player, s, accuracy, aim)
 end)
 
-Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
+-- Auto throw runs here, so only the pass can switch it on.
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for player, s in sessions do
+			-- The pause lets the thrower see the field, and reach the menus, between throws.
+			if s.auto and ownsAuto(s) and os.clock() > s.busyUntil + 1 and inReach(player, s) then
+				throwBit(player, s, Config.AUTO_ACCURACY, s.aim)
+			end
+		end
+	end
+end)
+
+Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unknown)
 	local s = sessions[player]
+	if s and kind == "aim" then
+		s.aim = if type(value) == "number" and Config.Zones[value] then value else 0
+		return
+	end
 	if not s or type(kind) ~= "string" or os.clock() - s.lastAction < 0.1 then
 		return
 	end
 	s.lastAction = os.clock()
-	if kind == "sell" then
+	if kind == "autoOn" then
+		if ownsAuto(s) then
+			s.auto = true
+			if not inReach(player, s) then
+				Remotes.Notice:FireClient(player, "Auto throw starts when you are back at your rack")
+			end
+		end
+	elseif kind == "autoOff" then
+		s.auto = false
+	elseif kind == "sell" then
 		local value, count = Logic.sellExtras(s.state)
 		Remotes.Notice:FireClient(player, if count > 0 then "Sold " .. count .. " pixels for $" .. Logic.short(value) else "No spare pixels to sell", if count > 0 then "sell" else "error")
 	elseif kind == "home" then
@@ -362,10 +410,10 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 	send(player, s)
 end)
 
-MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _, bought)
 	local s = sessions[player]
 	if bought and s then
-		s.passes[passId] = true
+		checkPasses(player, s) -- the event alone is not proof of a purchase
 		send(player, s)
 	end
 end)
@@ -393,6 +441,15 @@ task.spawn(function() -- income and training, once a second
 				(stats:FindFirstChild("Reboots") :: StringValue).Value = tostring(s.state.reboots)
 			end
 			send(player, s)
+		end
+	end
+end)
+
+task.spawn(function() -- refunds and free trials can end a pass while playing
+	while true do
+		task.wait(300)
+		for player, s in table.clone(sessions) do
+			task.spawn(checkPasses, player, s)
 		end
 	end
 end)

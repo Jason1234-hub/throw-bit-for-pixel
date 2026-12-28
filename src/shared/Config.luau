@@ -25,6 +25,8 @@ Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
 Config.PASS_2X_CASH = 0
 Config.PASS_2X_POWER = 0
+Config.PASS_AUTO_THROW = 0
+Config.AUTO_ACCURACY = 0.8 -- how well auto throw throws; below PERFECT, so throwing by hand stays better
 
 -- Each zone needs about 10x the Throw Power of the previous one.
 Config.Zones = {
