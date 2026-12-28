@@ -11,6 +11,7 @@ Open `ThrowBitsForPixels.rbxlx` in Roblox Studio and press Play.
 - **Saving:** publish the game, then turn on Game Settings > Security > Enable Studio Access to API Services. Until then progress is not kept.
 - **Save locks:** `src/server/Saves.luau` lets only one server write a save at a time. Always save through it.
 - **Reboot:** the Power needed and the bonus are the `REBOOT_` numbers in `Config.luau`.
+- **Index rewards:** finding every creature of a zone, at any bit depth, gives `INDEX_BONUS` (`Config.luau`). THROW HERE in the index aims at a zone players have outgrown.
 - **Game passes:** create them on the Creator Dashboard and paste their ids into `Config.luau`. They stay hidden while the id is 0.
 - **Rebuild after editing files:** `rojo build -o ThrowBitsForPixels.rbxlx`
 - **Tests:** `luau tests/logic.luau` (rules), `luau tests/art.luau` (drawings), `luau tests/saves.luau` (saving) and `luau tests/pacing.luau` (how long each zone takes).

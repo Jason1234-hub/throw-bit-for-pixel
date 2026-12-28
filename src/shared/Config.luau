@@ -80,4 +80,6 @@ Config.REBOOT_POWER = 2e6 -- about when Cloud Server opens, 45 minutes in
 Config.REBOOT_POWER_GROWTH = 1.6 -- each one needs this much more than the one before
 Config.REBOOT_BONUS = 0.5 -- +50% cash and Power per reboot
 
+Config.INDEX_BONUS = 0.05 -- +5% cash and Power for every zone whose creatures are all in the index
+
 return Config

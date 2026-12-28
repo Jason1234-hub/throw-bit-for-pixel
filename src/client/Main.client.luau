@@ -238,14 +238,18 @@ local indexPanel = panel("PIXEL INDEX")
 local indexTier = 1
 local indexDraw = 0
 local indexInfo = label(indexPanel, UDim2.new(1, -30, 0, 26), UDim2.fromOffset(15, 446), "", 18, WHITE)
-local indexOrder: { number } = {} -- creature ids sorted by zone
+local indexOrder: { { number } } = {} -- creature ids of each zone
 for zone = 1, #Config.Zones do
+	indexOrder[zone] = {}
 	for id, sp in Sprites.List do
 		if sp.zone == zone then
-			table.insert(indexOrder, id)
+			table.insert(indexOrder[zone], id)
 		end
 	end
 end
+local aimZone = 0 -- the zone to throw into; 0 = as far as possible
+local setAim: (number) -> ()
+local ZONE_ROW = 152 -- height of one zone: its title and a line of creatures
 local grid = Instance.new("ScrollingFrame")
 grid.Size = UDim2.fromOffset(640, 340)
 grid.Position = UDim2.fromOffset(12, 100)
@@ -253,7 +257,7 @@ grid.BackgroundTransparency = 1
 grid.BorderSizePixel = 0
 grid.ScrollBarThickness = 8
 grid.ScrollingDirection = Enum.ScrollingDirection.Y
-grid.CanvasSize = UDim2.fromOffset(0, math.ceil(#indexOrder / 8) * 113)
+grid.CanvasSize = UDim2.fromOffset(0, #Config.Zones * ZONE_ROW)
 grid.Parent = indexPanel
 local function drawIndex()
 	local st = state
@@ -263,33 +267,55 @@ local function drawIndex()
 	indexDraw += 1
 	local mine = indexDraw
 	grid:ClearAllChildren()
+	local found, seen = Logic.zonesFound(st)
+	local reach = Logic.zoneAt(Logic.distance(st.power, 1))
+	for zone, ids in indexOrder do
+		local y, done = (zone - 1) * ZONE_ROW, found[zone] >= #ids
+		local bar = frame(grid, UDim2.fromOffset(622, 32), UDim2.fromOffset(0, y), if done then Color3.fromRGB(38, 92, 58) else PANEL)
+		local title = label(
+			bar, UDim2.new(1, -150, 1, 0), UDim2.fromOffset(10, 0),
+			Config.Zones[zone].name .. "  " .. found[zone] .. "/" .. #ids .. (if done then "  DONE  +" else "  find all: +") .. Config.INDEX_BONUS * 100 .. "%",
+			17, if done then GREEN else WHITE
+		)
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		if zone <= reach then
+			local here = aimZone == zone
+			button(bar, UDim2.fromOffset(136, 26), UDim2.new(1, -139, 0, 3), if here then "AIMING HERE" else "THROW HERE", if here then PINK else BLUE, function()
+				setAim(if here then 0 else zone)
+				toggle(indexPanel)
+			end).TextSize = 14
+		end
+	end
 	task.spawn(function()
-		for i, id in indexOrder do
-			local sp = Sprites.List[id]
-			local col, row = (i - 1) % 8, math.floor((i - 1) / 8)
-			local card = frame(grid, UDim2.fromOffset(74, 108), UDim2.fromOffset(col * 79, row * 113), PANEL)
-			local found = st.index[Logic.key(id, indexTier)] == true
-			local cells, columns, rows
-			if found then
-				cells, columns, rows = Sprites.cells(id, indexTier, true)
-			else
-				cells, columns, rows = Sprites.silhouette(id, indexTier)
-			end
-			local px = math.max(2, math.min(6, 70 // columns, 60 // rows))
-			local left, bottom = (74 - columns * px) // 2, 6 + (60 + rows * px) // 2
-			for _, cell in cells do
-				frame(
-					card, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
-					Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
-				)
-			end
-			label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if found then sp.name else "???", 12, WHITE)
-			local count = st.inv[Logic.key(id, indexTier)] or 0
-			label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier) * Logic.rebootBonus(st.reboots)) .. "/s\nown " .. count, 11, GREEN)
-			if i % 4 == 0 then -- spread the work so phones do not stutter
-				task.wait()
-				if indexDraw ~= mine then
-					return -- another tab was opened
+		local drawn = 0
+		for zone, ids in indexOrder do
+			for i, id in ids do
+				local sp = Sprites.List[id]
+				local card = frame(grid, UDim2.fromOffset(98, 108), UDim2.fromOffset((i - 1) * 104.8, (zone - 1) * ZONE_ROW + 36), PANEL)
+				local cells, columns, rows
+				if st.index[Logic.key(id, indexTier)] then
+					cells, columns, rows = Sprites.cells(id, indexTier, true)
+				else
+					cells, columns, rows = Sprites.silhouette(id, indexTier)
+				end
+				local px = math.max(2, math.min(6, 70 // columns, 60 // rows))
+				local left, bottom = (98 - columns * px) // 2, 6 + (60 + rows * px) // 2
+				for _, cell in cells do
+					frame(
+						card, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
+						Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
+					)
+				end
+				-- Found at any bit depth counts for the zone, so the name shows on every tab.
+				label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if seen[id] then sp.name else "???", 13, if seen[id] then WHITE else PINK)
+				local count = st.inv[Logic.key(id, indexTier)] or 0
+				label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier) * Logic.bonus(st)) .. "/s\nown " .. count, 11, GREEN)
+				drawn += 1
+				if drawn % 4 == 0 then -- spread the work so phones do not stutter
+					task.wait()
+					if indexDraw ~= mine then
+						return -- another tab was opened
+					end
 				end
 			end
 		end
@@ -298,7 +324,7 @@ local function drawIndex()
 	for _ in st.index do
 		total += 1
 	end
-	indexInfo.Text = "Collected " .. total .. " / " .. #Sprites.List * #Config.Tiers
+	indexInfo.Text = "Collected " .. total .. " / " .. #Sprites.List * #Config.Tiers .. "     Index bonus: +" .. math.floor((Logic.indexBonus(st) - 1) * 100 + 0.5) .. "% cash and Power"
 end
 for i, tier in Config.Tiers do
 	button(indexPanel, UDim2.fromOffset(82, 36), UDim2.fromOffset(15 + (i - 1) * 91, 54), tier.name, PixelModel.rgb(tier.color):Lerp(Color3.new(0, 0, 0), 0.35), function()
@@ -334,7 +360,7 @@ local function drawReboot()
 	end
 	local need = Logic.rebootPower(st)
 	local ready = st.power >= need
-	rebootNow.Text = if st.reboots > 0 then "Reboots: " .. st.reboots .. "   Bonus now: x" .. Logic.rebootBonus(st.reboots) else "Start over, but stronger:"
+	rebootNow.Text = if st.reboots > 0 then "Reboots: " .. st.reboots .. "   Reboot bonus: x" .. Logic.rebootBonus(st.reboots) else "Start over, but stronger:"
 	rebootNext.Text = "x" .. Logic.rebootBonus(st.reboots + 1) .. " CASH AND POWER FOREVER"
 	rebootFill.Size = UDim2.fromScale(math.min(st.power / need, 1), 1)
 	rebootFill.BackgroundColor3 = if ready then GREEN else BLUE
@@ -460,7 +486,30 @@ local function goal(st: Logic.State): string
 end
 
 local shownIncome = 0
+-- Celebrates a zone the moment its last creature is in the index.
+local function checkZones(before: Logic.State, now: Logic.State)
+	local old, new = Logic.zonesFound(before), Logic.zonesFound(now)
+	for zone, ids in indexOrder do
+		if old[zone] < #ids and new[zone] >= #ids then
+			notice(string.upper(Config.Zones[zone].name) .. " COMPLETE!  +" .. Config.INDEX_BONUS * 100 .. "% CASH AND POWER FOREVER")
+			noticeLabel.TextColor3 = GREEN
+			Juice.punch(noticeLabel, 1.6)
+			Sfx.play("victory")
+			local character = player.Character
+			if character then
+				local at = character:GetPivot().Position
+				Juice.burst(at, { PixelModel.rgb(Config.Zones[zone].accent), GREEN, WHITE }, 40, 38, 0.9, true)
+				Juice.shockwave(at - Vector3.new(0, 2.5, 0), GREEN, 34)
+			end
+			if aimZone == zone then
+				setAim(0) -- nothing left to look for there
+			end
+		end
+	end
+end
+
 local function applyState(st: Logic.State, income: number, plot: number)
+	local previous = state
 	local gained = if state then st.power - state.power else 0
 	state = st
 	myPlot = plot
@@ -468,7 +517,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.punch(infoLabel, 1.35)
 	end
 	shownIncome = income
-	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if st.reboots > 0 then "    BONUS x" .. Logic.rebootBonus(st.reboots) else "")
+	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if Logic.bonus(st) > 1 then "    BONUS " .. Logic.times(Logic.bonus(st)) else "")
 	local wasReady = rebootButton.BackgroundColor3 == PINK
 	local ready = st.power >= Logic.rebootPower(st)
 	rebootButton.BackgroundColor3 = if ready then PINK else PANEL
@@ -477,6 +526,12 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Sfx.jingle({ 0, 7, 12 }, 0.08, 0.7)
 	end
 	drawReboot()
+	if previous then
+		checkZones(previous, st)
+	end
+	if aimZone > Logic.zoneAt(Logic.distance(st.power, 1)) then
+		setAim(0) -- out of reach again after a Reboot
+	end
 	local character = player.Character
 	if gained > 0 and character then -- training on the pad
 		local at = character:GetPivot().Position
@@ -494,7 +549,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 	rows.bit.sub.Text = if nextBit then "Luck x" .. bit.luck .. " > x" .. nextBit.luck else "Luck x" .. bit.luck
 	local trainer, nextTrainer = Config.Trainers[st.trainer], Config.Trainers[st.trainer + 1]
 	rows.trainer.title.Text = if nextTrainer then nextTrainer.name else trainer.name .. " (MAX)"
-	local bonus = Logic.rebootBonus(st.reboots)
+	local bonus = Logic.bonus(st)
 	local gain = "Power +" .. Logic.short(trainer.gain * bonus) .. "/s"
 	rows.trainer.sub.Text = if nextTrainer then gain .. " > +" .. Logic.short(nextTrainer.gain * bonus) .. "/s" else gain
 	rows.slots.title.Text = "Bigger Rack"
@@ -581,11 +636,24 @@ local function pressThrow()
 				ThrowAnim.relax(character)
 			end
 		end)
-		ThrowRemote:FireServer(1 - math.abs(markerPosition() - 0.5) * 2)
+		ThrowRemote:FireServer(1 - math.abs(markerPosition() - 0.5) * 2, aimZone)
 	end
 end
 throwButton = button(gui, UDim2.fromOffset(240, 76), UDim2.new(0.5, -120, 1, -96), "THROW", PINK, pressThrow)
 throwButton.TextSize = 38
+local aimButton = button(gui, UDim2.fromOffset(210, 54), UDim2.new(0.5, 136, 1, -85), "", BLUE, function()
+	setAim(0)
+	Sfx.play("click")
+end)
+aimButton.TextSize = 15
+aimButton.Visible = false
+function setAim(zone: number)
+	aimZone = zone
+	aimButton.Visible = zone > 0
+	if zone > 0 then
+		aimButton.Text = "AIM: " .. Config.Zones[zone].name .. "\nPRESS TO STOP"
+	end
+end
 ContextActionService:BindAction("ThrowBit", function(_, inputState)
 	if inputState == Enum.UserInputState.Begin then
 		pressThrow()
@@ -870,7 +938,15 @@ local function playThrow(who: Player, fx: Fx)
 		task.wait(step)
 		revealTop.Text = Config.Tiers[fx.tier].name .. " " .. Sprites.List[fx.species].name
 		revealSub.TextColor3 = WHITE
-		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier) * Logic.rebootBonus(if state then state.reboots else 0)) .. "/s"
+		-- The state here is still the one from before the throw.
+		local st, progress = state, ""
+		if st then
+			local found, seen = Logic.zonesFound(st)
+			if not seen[fx.species] then
+				progress = "   " .. Config.Zones[fx.zone].name .. " " .. found[fx.zone] + 1 .. "/" .. #indexOrder[fx.zone]
+			end
+		end
+		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier) * (if st then Logic.bonus(st) else 1)) .. "/s" .. progress
 		Juice.punch(revealTop, 1.4)
 		Juice.punch(revealSub, 1.6)
 		Sfx.play("pop")

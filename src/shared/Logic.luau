@@ -90,6 +90,11 @@ function Logic.distance(power: number, accuracy: number): number
 	return math.clamp(studs, 8, Config.ZONE_LENGTH * #Config.Zones - 4)
 end
 
+-- Holds Power back so that a throw of any accuracy lands in this zone, if the player can reach it.
+function Logic.aimPower(power: number, zone: number): number
+	return math.min(power, 10 ^ (zone + 0.37) / Config.PERFECT_BONUS)
+end
+
 function Logic.zoneAt(studs: number): number
 	return math.clamp(math.floor(studs / Config.ZONE_LENGTH) + 1, 1, #Config.Zones)
 end
@@ -166,6 +171,50 @@ function Logic.rebootBonus(reboots: number): number
 	return 1 + reboots * Config.REBOOT_BONUS
 end
 
+-- How many different creatures of each zone have been found, at any bit depth.
+function Logic.zonesFound(st: State): ({ number }, { [number]: boolean })
+	local found: { number } = table.create(#Config.Zones, 0)
+	local seen: { [number]: boolean } = {}
+	for key in st.index do
+		local species = Logic.parseKey(key)
+		if species and not seen[species] then
+			seen[species] = true
+			found[Sprites.List[species].zone] += 1
+		end
+	end
+	return found, seen
+end
+
+function Logic.zoneSize(zone: number): number
+	local size = 0
+	for _, sp in Sprites.List do
+		if sp.zone == zone then
+			size += 1
+		end
+	end
+	return size
+end
+
+function Logic.indexBonus(st: State): number
+	local bonus = 1
+	for zone, found in Logic.zonesFound(st) do
+		if found >= Logic.zoneSize(zone) then
+			bonus += Config.INDEX_BONUS
+		end
+	end
+	return bonus
+end
+
+-- Everything that multiplies cash and Power, apart from game passes.
+function Logic.bonus(st: State): number
+	return Logic.rebootBonus(st.reboots) * Logic.indexBonus(st)
+end
+
+-- 1.5 -> "x1.5", 1.575 -> "x1.58"
+function Logic.times(bonus: number): string
+	return "x" .. string.gsub(string.gsub(string.format("%.2f", bonus), "0+$", ""), "%.$", "")
+end
+
 function Logic.rebootPower(st: State): number
 	return Config.REBOOT_POWER * Config.REBOOT_POWER_GROWTH ^ st.reboots
 end
@@ -185,7 +234,7 @@ end
 -- The pen always shows your best pixels, one entry per slot.
 function Logic.pen(st: State): { Entry }
 	local all: { Entry } = {}
-	local bonus = Logic.rebootBonus(st.reboots)
+	local bonus = Logic.bonus(st)
 	for key, count in st.inv do
 		local species, tier = Logic.parseKey(key)
 		if species and tier then
@@ -220,13 +269,13 @@ local function leftovers(st: State): ({ [string]: number }, number, number)
 	for _, e in Logic.pen(st) do
 		keep[e.key] = (keep[e.key] or 0) + 1
 	end
-	local value, sold = 0, 0
+	local value, sold, bonus = 0, 0, Logic.bonus(st)
 	for key, count in st.inv do
 		local extra = count - (keep[key] or 0)
 		local species, tier = Logic.parseKey(key)
 		if extra > 0 and species and tier then
 			sold += extra
-			value += extra * Logic.incomeOf(species, tier) * Logic.rebootBonus(st.reboots) * Config.SELL_SECONDS
+			value += extra * Logic.incomeOf(species, tier) * bonus * Config.SELL_SECONDS
 		end
 	end
 	return keep, value, sold

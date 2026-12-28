@@ -82,7 +82,8 @@ local function drawPen(s: Session)
 	local pen = Logic.pen(s.state)
 	for slot = 1, Config.MAX_SLOTS do
 		local entry = pen[slot]
-		local key = if entry then entry.key else ""
+		-- The price tag is part of the model, so a new bonus means a new model.
+		local key = if entry then entry.key .. " " .. entry.income else ""
 		if s.penKeys[slot] ~= key then
 			s.penKeys[slot] = key
 			local old = folder:FindFirstChild("Slot" .. slot)
@@ -258,7 +259,7 @@ function leave(player: Player)
 	save(player, s, true)
 end
 
-Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown)
+Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, aim: unknown)
 	local s = sessions[player]
 	if not s or type(accuracy) ~= "number" or accuracy ~= accuracy or os.clock() < s.busyUntil then
 		return
@@ -269,7 +270,11 @@ Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown)
 	end
 	local st = s.state
 	local acc = math.clamp(accuracy, 0, 1)
-	local studs = Logic.distance(st.power, acc)
+	local power = st.power
+	if type(aim) == "number" and Config.Zones[aim] then -- throwing shorter on purpose
+		power = Logic.aimPower(power, aim)
+	end
+	local studs = Logic.distance(power, acc)
 	local zone = Logic.zoneAt(studs)
 	local flight = Logic.flightTime(studs)
 	local species, tier = Logic.roll(function()
@@ -314,7 +319,6 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 		elseif not Logic.reboot(s.state) then
 			Remotes.Notice:FireClient(player, "You need " .. Logic.short(Logic.rebootPower(s.state)) .. " Power to reboot!", "error")
 		else
-			s.penKeys = {} -- every price tag in the rack changes
 			drawPen(s)
 			holdBit(player)
 			if player.Character then
@@ -364,7 +368,7 @@ task.spawn(function() -- income and training, once a second
 		for player, s in sessions do
 			s.state.cash += income(s) * dt
 			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
-				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.rebootBonus(s.state.reboots) * multiplier(s, Config.PASS_2X_POWER)
+				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.bonus(s.state) * multiplier(s, Config.PASS_2X_POWER)
 			end
 			local stats = player:FindFirstChild("leaderstats")
 			if stats then

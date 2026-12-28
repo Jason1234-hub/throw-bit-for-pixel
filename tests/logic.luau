@@ -61,6 +61,22 @@ rb.power = need; assert(Logic.reboot(rb) and rb.reboots == 1)
 assert(rb.cash == 0 and rb.power == 10 and rb.bit == 1 and rb.trainer == 1 and rb.slots == 9 and rb.throws == 5)
 assert(rb.inv["1:7"] == 1 and rb.index["1:7"] and Logic.income(rb) == earned * 1.5 and Logic.rebootPower(rb) > need)
 assert(Logic.sanitize(rb).reboots == 1 and Logic.sanitize({ cash = 3 }).reboots == 0)
+-- index rewards
+local ix = Logic.newState(); Logic.add(ix, 1, 1)
+local pay = Logic.income(ix)
+for id, sp in Sprites.List do if sp.zone == 1 then assert(Logic.indexBonus(ix) == 1); ix.index[Logic.key(id, id % 7 + 1)] = true end end
+assert(Logic.zonesFound(ix)[1] == Logic.zoneSize(1) and Logic.zonesFound(ix)[2] == 0)
+assert(math.abs(Logic.income(ix) / pay - 1.05) < 1e-9)
+for id in Sprites.List do ix.index[Logic.key(id, 1)] = true end
+assert(math.abs(Logic.indexBonus(ix) - 1.4) < 1e-9); ix.reboots = 1; assert(math.abs(Logic.bonus(ix) - 2.1) < 1e-9)
+assert(Logic.times(1.5) == "x1.5" and Logic.times(1.05) == "x1.05"); assert(Logic.times(2) == "x2" and Logic.times(10) == "x10")
+-- aiming: any accuracy lands in the chosen zone, and never further than the player's own Power
+for zone = 1, 8 do
+	for a = 0, 100 do
+		assert(Logic.zoneAt(Logic.distance(Logic.aimPower(1e12, zone), a / 100)) == zone, "aim " .. zone .. " " .. a)
+		assert(Logic.distance(Logic.aimPower(50, zone), a / 100) <= Logic.distance(50, a / 100))
+	end
+end
 -- bad saves
 local bad = Logic.sanitize({ cash = 0/0, power = -5, bit = 99, inv = { ["99:1"] = 5, ["1:2"] = 2.7, [3] = 1 }, index = "x" })
 assert(bad.cash == 0 and bad.power == 10 and bad.bit == 8 and bad.inv["1:2"] == 2 and bad.inv["99:1"] == nil)
