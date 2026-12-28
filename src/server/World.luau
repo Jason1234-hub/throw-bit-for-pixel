@@ -158,6 +158,9 @@ function World.build()
 			local first = Layout.slotCFrame(plot, row * 6 + 1).Position
 			block(Vector3.new(55, 1 + row * 3, 10), Vector3.new(x, (1 + row * 3) / 2, first.Z), color:Lerp(Color3.new(0, 0, 0), 0.55), root)
 		end
+		for side = -1, 1, 2 do
+			PixelModel.lamp(root, Vector3.new(x + side * 15, 12, -18), 45, 0.22)
+		end
 		local pen = Instance.new("Folder")
 		pen.Name = "Pen" .. plot
 		pen.Parent = root

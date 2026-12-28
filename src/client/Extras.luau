@@ -49,29 +49,34 @@ function Extras.commas(n: number): string
 	end
 end
 
-function Extras.drawPixel(parent: Instance, c: { species: number, tier: number, finish: number }, box: Vector2)
-	local cells, columns, rows = Sprites.cells(c.species, c.tier, true)
-	local px = math.max(1, math.floor(math.min(box.X / columns, box.Y / rows)))
-	local left, bottom = (box.X - columns * px) // 2, box.Y - (box.Y - rows * px) // 2
+-- Fills box with a drawing. Whole pixel sizes look best; when they would leave the drawing much too small,
+-- the edges are rounded instead, so blocks still meet exactly.
+local function drawCells(parent: Instance, cells: { Sprites.Cell }, columns: number, rows: number, box: Vector2, colorOf: (Sprites.Cell) -> Color3)
+	local px = math.min(box.X / columns, box.Y / rows)
+	if math.floor(px) >= px * 0.85 then
+		px = math.floor(px)
+	end
+	local left, top = (box.X - columns * px) // 2, (box.Y - rows * px) // 2
 	for _, cell in cells do
-		Ui.frame(
-			parent, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
-			PixelModel.finish(Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b)), c.finish, cell.y / rows)
-		)
+		local x, y = math.round((cell.x - 1) * px), math.round((rows - cell.y - cell.height + 1) * px)
+		local right, bottom = math.round((cell.x - 1 + cell.width) * px), math.round((rows - cell.y + 1) * px)
+		Ui.frame(parent, UDim2.fromOffset(right - x, bottom - y), UDim2.fromOffset(left + x, top + y), colorOf(cell))
 	end
 end
 
--- The dark shape of a creature that was not found yet.
+function Extras.drawPixel(parent: Instance, c: { species: number, tier: number, finish: number }, box: Vector2)
+	local cells, columns, rows = Sprites.cells(c.species, c.tier, PixelModel.tallest(c.finish))
+	drawCells(parent, cells, columns, rows, box, function(cell)
+		return PixelModel.finish(Color3.fromRGB(cell.r, cell.g, cell.b), c.finish, (cell.y + (cell.height - 1) / 2) / rows)
+	end)
+end
+
+-- The dark shape of a hero that was not found yet.
 function Extras.drawShadow(parent: Instance, species: number, tier: number, box: Vector2)
 	local cells, columns, rows = Sprites.silhouette(species, tier)
-	local px = math.max(1, math.floor(math.min(box.X / columns, box.Y / rows)))
-	local left, bottom = (box.X - columns * px) // 2, box.Y - (box.Y - rows * px) // 2
-	for _, cell in cells do
-		Ui.frame(
-			parent, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
-			Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
-		)
-	end
+	drawCells(parent, cells, columns, rows, box, function()
+		return Color3.new(0, 0, 0)
+	end)
 end
 
 ---------------------------------------------------------------- Odds
@@ -109,7 +114,7 @@ local function oddsLines(): string
 			add(m.name .. " (" .. m.mult .. "x cash):  " .. percent(x[i]) .. "  /  " .. percent(y[i]) .. (if m.storm then "  (only during a Luck Storm)" else ""))
 		end
 	end
-	add("\nCREATURES (in the zone you hit)")
+	add("\nHEROES (in the zone you hit)")
 	for z, data in Config.Zones do
 		local total, names = 0, {}
 		for _, sp in Sprites.List do
@@ -136,7 +141,7 @@ local function oddsLines(): string
 			end
 		end
 	end
-	add("\nEGG CREATURES. Odds for each one listed: " .. percent(1 / #species))
+	add("\nEGG HEROES. Odds for each one listed: " .. percent(1 / #species))
 	add(table.concat(names, ", "))
 	add("\nMUTATION RE-ROLL (you keep the better one)")
 	for _, option in Logic.rerollOdds() do

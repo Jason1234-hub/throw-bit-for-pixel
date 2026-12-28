@@ -3,13 +3,13 @@
 Open `ThrowBitsForPixels.rbxlx` in Roblox Studio and press Play.
 
 - **Balance:** every price, chance and zone is in `src/shared/Config.luau`.
-- **New creatures:** draw the 8x8 form in `src/shared/Sprites.luau`, and its 12x12 and 16x16 evolutions in `src/shared/Forms.luau` (left half only). Add new ones at the end of both lists.
+- **Heroes:** names, zones and values are in `src/shared/Sprites.luau`; the drawings are in `src/shared/Heroes1.luau` to `Heroes8.luau`, one file per zone. Each hero has seven drawings, one per bit depth, and a small one that roams the zone. Add new heroes at the end of the list, because saves refer to them by position.
 - **Bits:** shapes, colours and trails are in `src/shared/BitArt.luau`; prices and luck are in `Config.luau`.
 - **Zone scenery:** props, floors and skylines are in `src/server/Scenery.luau`; the light and sky of each zone are in `src/client/Ambience.luau`. Both follow the order of `Config.Zones`. Small parts far from the camera are hidden by `src/client/Detail.luau`; its range numbers set how far phones and PCs see them.
 - **Canyons, ridges and far mountains:** the `RELIEF` colours and `DEEP` in `src/server/Scenery.luau`. The lanes stay flat, because Bits land there.
 - **Throwing line:** players stop at `FENCE_Z` in `src/shared/Layout.luau`; the fence and invisible walls are in `src/server/World.luau`.
 - **Map size:** `ZONE_LENGTH` in `Config.luau`. The power each zone needs does not change with it.
-- **Wild creatures:** `src/client/Critters.luau` has how many roam at once and which ones fly.
+- **Wild heroes:** `src/client/Critters.luau` has how many roam at once and which ones fly.
 - **Saving:** publish the game, then turn on Game Settings > Security > Enable Studio Access to API Services. Until then progress is not kept.
 - **Save locks:** `src/server/Saves.luau` lets only one server write a save at a time. Always save through it.
 - **Reboot:** the Power needed and the bonus are the `REBOOT_` numbers in `Config.luau`.

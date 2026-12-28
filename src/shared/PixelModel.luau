@@ -16,7 +16,7 @@ local function animateRainbow(p: BasePart, hue: number)
 	CollectionService:AddTag(p, "RainbowPixel")
 end
 
--- cf is the bottom centre of the sprite; it faces cf.LookVector.
+-- size is studs per pixel. cf is the bottom centre of the sprite; it faces cf.LookVector.
 function PixelModel.buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number, columns: number): (Model, { Part })
 	local model = Instance.new("Model")
 	local parts = {}
@@ -29,9 +29,10 @@ function PixelModel.buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number
 		p.CastShadow = false
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Size = Vector3.new(cell.width * size, size, size)
+		-- Later layers are a little thicker, so they show on both sides.
+		p.Size = Vector3.new(cell.width * size, cell.height * size, size * (1 + cell.layer * 0.06))
 		-- Mirrored on X so the sprite reads left to right from the front.
-		p.CFrame = cf * CFrame.new(-(cell.x + (cell.width - 1) / 2 - (columns + 1) / 2) * size, (cell.y - 0.5) * size, 0)
+		p.CFrame = cf * CFrame.new(-(cell.x + (cell.width - 1) / 2 - (columns + 1) / 2) * size, (cell.y - 1 + cell.height / 2) * size, 0)
 		p.Color = Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
 		p.Material = Enum.Material.SmoothPlastic
 		p.Parent = model
@@ -52,28 +53,58 @@ function PixelModel.finish(color: Color3, finish: number, down: number): Color3
 	if Config.Finishes[finish].storm and math.floor(down * 12) % 4 == 0 then
 		light += 0.45 -- bright bands, like lightning on a screen
 	end
-	local shade = Color3.new(0, 0, 0):Lerp(target, math.clamp(0.3 + light, 0, 1))
-	return color:Lerp(shade:Lerp(Color3.new(1, 1, 1), math.max(0, light - 0.6)), 0.85)
+	local shade = Color3.new(0, 0, 0):Lerp(target, math.clamp(0.12 + light * 1.2, 0, 1))
+	return color:Lerp(shade:Lerp(Color3.new(1, 1, 1), math.max(0, light - 0.65)), 0.85)
 end
 
-function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean, finish: number?): Model
-	local cells, columns, rows = Sprites.cells(species, tier, merge)
+-- PRISM and STORM change colour from bottom to top, so their blocks must not be tall.
+function PixelModel.tallest(finish: number): number?
+	local f = Config.Finishes[finish]
+	return if f and (f.name == "PRISM" or f.storm) then 3 else nil
+end
+
+-- Heroes face away from the sun, so they are painted a bit brighter than drawn. The hue stays the same.
+function PixelModel.brighten(c: Color3): Color3
+	local lift = math.min(1.3, 1 / math.max(c.R, c.G, c.B, 0.01))
+	return Color3.new(c.R * lift, c.G * lift, c.B * lift)
+end
+
+function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, finish: number?): Model
+	local cells, columns, rows = Sprites.cells(species, tier, PixelModel.tallest(finish or 0))
 	local model, parts = PixelModel.buildCells(cells, cf, size, columns)
 	model.WorldPivot = cf
 	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
 	for i, cell in cells do
 		if finish and finish > 0 then
-			parts[i].Color = PixelModel.finish(parts[i].Color, finish, cell.y / rows)
-			parts[i].Reflectance = 0.12
+			parts[i].Color = PixelModel.finish(parts[i].Color, finish, (cell.y + (cell.height - 1) / 2) / rows)
+			parts[i].Reflectance = 0.04
 		end
-		if cell.outline then
+		if cell.outline and (not finish or finish == 0) then
 			parts[i].Material = Enum.Material.Neon
-			if tier == 7 then
-				animateRainbow(parts[i], cell.y / rows)
-			end
+			parts[i].Color = Color3.new(0, 0, 0):Lerp(parts[i].Color, 0.62) -- full colours glow white
+		else
+			parts[i].Color = PixelModel.brighten(parts[i].Color)
 		end
 	end
 	return model
+end
+
+-- A soft lamp in front of heroes. They stand with their backs to the sun, so without it white looks grey.
+function PixelModel.lamp(parent: Instance, at: Vector3, range: number, brightness: number): Part
+	local p = Instance.new("Part")
+	p.Name = "Lamp"
+	p.Size = Vector3.one * 0.2
+	p.Position = at
+	p.Transparency = 1
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	local light = Instance.new("PointLight")
+	light.Range = range
+	light.Brightness = brightness
+	light.Shadows = false
+	light.Parent = p
+	p.Parent = parent
+	return p
 end
 
 -- A throwable Bit, centred on cf. For Bits, cell.outline marks the glowing pixels.

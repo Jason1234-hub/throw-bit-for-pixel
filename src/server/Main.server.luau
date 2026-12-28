@@ -164,12 +164,12 @@ local function drawPen(s: Session)
 				old:Destroy()
 			end
 			if entry then
-				local _, columns, rows = Sprites.cells(entry.species, entry.tier, true)
+				local _, columns, rows = Sprites.cells(entry.species, entry.tier)
 				local big = if entry.size > 0 then Config.Sizes[entry.size].scale else 1
-				local size = Layout.rackPixel(columns) * big
+				local size = Layout.rackPixel(columns, Sprites.PIXEL[entry.tier]) * big
 				-- Big ones stand a little further back, so they do not cut through their neighbours.
 				local base = Layout.slotCFrame(s.plot, slot) * CFrame.new(0, 0, (big - 1) * 2 + slot % 2 * 0.1)
-				local model = PixelModel.build(entry.species, entry.tier, base, size, true, entry.finish)
+				local model = PixelModel.build(entry.species, entry.tier, base, size, entry.finish)
 				local mutation = Logic.mutationName(entry.size, entry.finish)
 				local special = Config.Finishes[entry.finish] or Config.Sizes[entry.size]
 				local anchor = model:FindFirstChildWhichIsA("BasePart") :: BasePart

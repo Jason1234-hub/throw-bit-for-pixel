@@ -425,7 +425,7 @@ local function goal(st: Logic.State): string
 	if nextZone then
 		return "Next: " .. nextZone.name .. " at " .. Logic.short(math.ceil(10 ^ (zone + 0.4) / Config.PERFECT_BONUS)) .. " Power"
 	end
-	return "Hunt for the 64-Bit Null King!"
+	return "Hunt for the 64-Bit Null Prince!"
 end
 
 local shownIncome = 0
@@ -725,7 +725,7 @@ local function freeCamera()
 	end
 end
 
--- Creatures are drawn at this many studs per pixel in the reveal, so they grow as they evolve.
+-- Studs per old-style pixel in the reveal; Sprites.PIXEL turns it into the size of a hero's pixels.
 local REVEAL_PIXEL = 0.8
 -- Camera close enough to fill the view, far enough to fit wings and crowns.
 local function revealShot(focus: Vector3, columns: number, rows: number, scale: number?): CFrame
@@ -965,7 +965,7 @@ local function playThrow(who: Player, fx: Fx)
 
 	-- Loose pixels fly together into the creature, in 1-Bit graphics.
 	local facing = CFrame.lookAt(to, to - Vector3.zAxis)
-	local model = PixelModel.build(caught.species, 1, facing, REVEAL_PIXEL, false)
+	local model = PixelModel.build(caught.species, 1, facing, REVEAL_PIXEL * Sprites.PIXEL[1])
 	local rng = Random.new()
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") then
@@ -978,11 +978,12 @@ local function playThrow(who: Player, fx: Fx)
 		end
 	end
 	model.Parent = fxFolder
+	local lamp = PixelModel.lamp(fxFolder, to + Vector3.new(0, 12, -18), 45, 0.4)
 	local focus = to + Vector3.new(0, 5, 0)
 	if mine then
 		revealSub.Text = ""
 		camera.FieldOfView = BASE_FOV
-		shot = revealShot(focus, 8, 8)
+		shot = revealShot(focus, 10, 11)
 		for i = 0, 6 do -- pixels clicking into place
 			task.delay(0.12 + i * 0.09, function()
 				Sfx.play("snap", i * 2)
@@ -1005,12 +1006,13 @@ local function playThrow(who: Player, fx: Fx)
 	for t = 2, caught.tier do
 		task.wait(step)
 		model:Destroy()
-		model = PixelModel.build(caught.species, t, facing, REVEAL_PIXEL, true)
+		model = PixelModel.build(caught.species, t, facing, REVEAL_PIXEL * Sprites.PIXEL[t])
 		model.Parent = fxFolder
 		task.spawn(Juice.popModel, model)
 		if mine then
 			local color = PixelModel.rgb(Config.Tiers[t].color)
-			local _, columns, rows = Sprites.cells(caught.species, t, true)
+			local _, columns, rows = Sprites.cells(caught.species, t)
+			columns, rows = columns * Sprites.PIXEL[t], rows * Sprites.PIXEL[t]
 			focus = to + Vector3.new(0, rows * REVEAL_PIXEL / 2 + 1, 0)
 			revealTop.Text = Config.Tiers[t].name
 			revealTop.TextColor3 = color
@@ -1026,11 +1028,12 @@ local function playThrow(who: Player, fx: Fx)
 	-- A mutation comes last: the creature flashes and grows or changes colour.
 	local scale = if caught.size > 0 then Config.Sizes[caught.size].scale else 1
 	local special = Config.Finishes[caught.finish] or Config.Sizes[caught.size]
-	local _, wide, tall = Sprites.cells(caught.species, caught.tier, true)
+	local _, wide, tall = Sprites.cells(caught.species, caught.tier)
+	wide, tall = wide * Sprites.PIXEL[caught.tier], tall * Sprites.PIXEL[caught.tier]
 	if special then
 		task.wait(0.4)
 		model:Destroy()
-		model = PixelModel.build(caught.species, caught.tier, facing, REVEAL_PIXEL * scale, true, caught.finish)
+		model = PixelModel.build(caught.species, caught.tier, facing, REVEAL_PIXEL * Sprites.PIXEL[caught.tier] * scale, caught.finish)
 		model.Parent = fxFolder
 		task.spawn(Juice.popModel, model)
 		local color = PixelModel.rgb(special.color)
@@ -1053,12 +1056,13 @@ local function playThrow(who: Player, fx: Fx)
 	local other, otherModel = fx.second, nil :: Model?
 	if other then
 		local big = if other.size > 0 then Config.Sizes[other.size].scale else 1
-		local _, columns = Sprites.cells(other.species, other.tier, true)
+		local _, columns = Sprites.cells(other.species, other.tier)
+		columns *= Sprites.PIXEL[other.tier]
 		local apart = (wide * scale + columns * big) * REVEAL_PIXEL / 2 + 1.5
 		if facing.RightVector.X * fx.sideways > 0 then -- on the side with more room, away from the canyon
 			apart = -apart
 		end
-		local pair = PixelModel.build(other.species, other.tier, facing * CFrame.new(apart, 0, 0), REVEAL_PIXEL * big, true, other.finish)
+		local pair = PixelModel.build(other.species, other.tier, facing * CFrame.new(apart, 0, 0), REVEAL_PIXEL * Sprites.PIXEL[other.tier] * big, other.finish)
 		pair.Parent = fxFolder
 		task.spawn(Juice.popModel, pair)
 		otherModel = pair
@@ -1118,6 +1122,7 @@ local function playThrow(who: Player, fx: Fx)
 	task.wait(math.max(0.3, reveal - (os.clock() - revealStart)))
 	Juice.burst(focus, { tierColor }, if mine then 10 else 3, 18, 0.7, true)
 	model:Destroy()
+	lamp:Destroy()
 	if otherModel then
 		otherModel:Destroy()
 	end

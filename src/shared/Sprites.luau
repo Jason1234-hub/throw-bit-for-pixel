@@ -1,166 +1,77 @@
 --!strict
--- Original pixel creatures, five or six per zone. These are the 8x8 forms used at 1-Bit and 2-Bit;
--- the bigger forms are in Forms.luau. Every tier of a creature has its own silhouette.
--- .=empty  #=outline  a=main  b=second  w=light  e=eye
-local Forms = require("./Forms")
-
+-- The heroes, five or six per zone. Their drawings are in Heroes1.luau to Heroes8.luau, one file per zone:
+-- a hero has its own drawing at every bit depth, with better gear, more pixels and more colours each time.
 local Sprites = {}
 
-export type Species = { name: string, zone: number, mult: number, a: { number }, b: { number }, rows: { string } }
+-- a and b are typical colours of the hero, used for confetti.
+export type Species = { name: string, zone: number, mult: number, a: { number }, b: { number } }
+export type Art = { colors: string, glow: string?, rows: { string } }
 
-local function s(name: string, zone: number, mult: number, a: { number }, b: { number }, rows: { string }): Species
-	return { name = name, zone = zone, mult = mult, a = a, b = b, rows = rows }
+local function s(name: string, zone: number, mult: number, a: { number }, b: { number }): Species
+	return { name = name, zone = zone, mult = mult, a = a, b = b }
 end
 
 Sprites.List = {
-	s("Blip", 1, 1, { 120, 220, 90 }, { 60, 160, 70 }, {
-		"...##...", "..#ww#..", ".#aaaa#.", "#aeaaea#", "#aaaaaa#", "#abbbba#", "#aaaaaa#", ".######.",
-	}),
-	s("Bunbyte", 1, 1.6, { 245, 225, 215 }, { 255, 140, 165 }, {
-		".#...#..", "#b#.#b#.", "#a###a#.", "#aaaaa#.", "#eaaae#.", "#aabaa#.", "#aaaaa##", ".#####w#",
-	}),
-	s("Cactibit", 2, 1, { 70, 175, 85 }, { 255, 110, 160 }, {
-		"...bb...", "..#aa#..", "#.#aa#.#", "a#eaae#a", "aaaaaaaa", ".#aaaa#.", "..#aa#..", "..####..",
-	}),
-	s("Scorpixel", 2, 1.6, { 225, 125, 50 }, { 255, 210, 80 }, {
-		".bb.....", "#..#....", "#a......", ".#a.####", "..#aaaa#", "#.#aeae#", "a#aaaaaa", "#.#.#.#.",
-	}),
-	s("Pingwin", 3, 1, { 60, 85, 140 }, { 255, 165, 50 }, {
-		"..####..", ".#aaaa#.", "#aeaaea#", "#awbbwa#", "#awwwwa#", "#awwwwa#", ".#wwww#.", ".bb..bb.",
-	}),
-	s("Yetibyte", 3, 1.6, { 235, 245, 255 }, { 110, 170, 235 }, {
-		"#.####.#", "#aaaaaa#", "#abbbba#", "abebbeba", "abbbbbba", "aab##baa", "#aaaaaa#", ".##..##.",
-	}),
-	s("Emberbug", 4, 1, { 230, 60, 40 }, { 255, 190, 40 }, {
-		"#......#", ".#.##.#.", "..#aa#..", ".#eaae#.", "#abaaba#", "#aabbaa#", "#abaaba#", ".######.",
-	}),
-	s("Magmaw", 4, 1.6, { 125, 60, 65 }, { 255, 135, 30 }, {
-		"#b.##.b#", "#aaaaaa#", "#aeaaea#", "#aaaaaa#", "#bwbwbw#", "#bbbbbb#", "#wbwbwb#", ".######.",
-	}),
-	s("Joystix", 5, 1, { 255, 75, 170 }, { 80, 230, 255 }, {
-		"...aa...", "..awaa..", "..aaaa..", "...##...", ".######.", "#bebbeb#", "#bbbbbb#", "########",
-	}),
-	s("Invadot", 5, 1.6, { 150, 95, 255 }, { 255, 235, 90 }, {
-		".#....#.", "..#..#..", ".aaaaaa.", "aaeaaeaa", "aaaaaaaa", "a.abba.a", "a.a..a.a", "..aa.aa.",
-	}),
-	s("Froglitch", 6, 1, { 105, 215, 60 }, { 230, 70, 230 }, {
-		".##..##.", "#ea##ea#", "#aaaaaa#", "#abbbba#", "b#aaaa#b", "#aawwaa#", "#aawwaa#", "##.##.##",
-	}),
-	s("Snaketh", 6, 1.6, { 40, 165, 125 }, { 235, 225, 70 }, {
-		".####...", "#aeae#..", "#aaaa#..", ".b##ab#.", "...#aa#.", ".##abb#.", "#aabaa##", ".######a",
-	}),
-	s("Cumulo", 7, 1, { 245, 250, 255 }, { 150, 200, 255 }, {
-		"...###..", ".##www#.", "#wwaaa##", "#aaaaaa#", "#aeaaea#", "#baaaab#", ".######.", "..b..b..",
-	}),
-	s("Wingling", 7, 1.6, { 255, 215, 90 }, { 255, 255, 255 }, {
-		"...bb...", "..#..#..", "b.#aa#.b", "bb#aa#bb", "bbeaaebb", ".b#aa#b.", "..#aa#..", "...##...",
-	}),
-	s("Voidling", 8, 1, { 90, 40, 160 }, { 200, 120, 255 }, {
-		".#....#.", "#b#..#b#", "#aaaaaa#", "#awaawa#", "#aeaaea#", "#aaaaaa#", ".#abba#.", "..#..#..",
-	}),
-	s("Null King", 8, 1.6, { 45, 35, 75 }, { 255, 200, 50 }, {
-		"b..bb..b", "bb.bb.bb", "bbbbbbbb", "#aaaaaa#", "#weaaew#", "#aaaaaa#", "#a#ww#a#", ".##..##.",
-	}),
-	-- Added later, so they sit at the end: saves refer to creatures by position.
-	s("Shroomp", 1, 2.4, { 225, 60, 70 }, { 245, 225, 190 }, {
-		"..####..", ".#aaaa#.", "#waaaaw#", "#aawwaa#", "########", ".#beeb#.", ".#bbbb#.", "..####..",
-	}),
-	s("Mummbit", 2, 2.4, { 230, 215, 175 }, { 60, 200, 190 }, {
-		"..####..", ".#aaaa#.", "#a####a#", "#ab##ba#", "#a####a#", ".#aaaa#.", "#aa##aa#", ".##..##.",
-	}),
-	s("Frostag", 3, 2.4, { 170, 125, 95 }, { 190, 235, 255 }, {
-		"b.b..b.b", ".bb..bb.", "..####..", "##aaaa##", ".#eaae#.", ".#aaaa#.", "..#ww#..", "...##...",
-	}),
-	s("Cinderfox", 4, 2.4, { 240, 120, 40 }, { 255, 225, 150 }, {
-		"#......#", "a#....#a", "aa####aa", "#aaaaaa#", "#aeaaea#", "#wwaaww#", ".#w##w#.", "..####..",
-	}),
-	s("Robyte", 5, 2.4, { 165, 180, 200 }, { 70, 230, 255 }, {
-		"...bb...", "########", "#aaaaaa#", "#abaaba#", "#aaaaaa#", "#a####a#", "########", ".##..##.",
-	}),
-	s("Oculag", 6, 2.4, { 235, 240, 235 }, { 170, 60, 220 }, {
-		"..####..", ".#wwww#.", "#aabbaa#", "#abeeba#", "#aabbaa#", ".#aaaa#.", "#.####.#", ".#.##.#.",
-	}),
-	s("Skydrake", 7, 2.4, { 90, 170, 250 }, { 255, 235, 170 }, {
-		"b......b", "#b####b#", "#aaaaaa#", "#eaaaae#", "#aaaaaa#", ".#b##b#.", ".#bbbb#.", "..####..",
-	}),
-	s("Reaperror", 8, 2.4, { 50, 45, 70 }, { 235, 235, 245 }, {
-		"..####..", ".#aaaa#.", "#abbbba#", "#aebbea#", "#abbbba#", "#a#bb#a#", ".#aaaa#.", "#.#..#.#",
-	}),
-	s("Buzzbit", 1, 3.2, { 255, 205, 50 }, { 75, 55, 60 }, {
-		"#......#", ".#....#.", "..####..", "w#aaaa#w", "w#eaae#w", "w#bbbb#w", ".#aaaa#.", "..####..",
-	}),
-	s("Hootix", 1, 4.2, { 150, 105, 70 }, { 255, 190, 60 }, {
-		"#......#", "a######a", "#weaaew#", "#wwbbww#", "#aaaaaa#", "#awwwwa#", ".#wwww#.", "..#bb#..",
-	}),
-	s("Sunbyte", 2, 3.2, { 255, 190, 40 }, { 255, 110, 40 }, {
-		"b..bb..b", ".b####b.", ".#aaaa#.", "b#eaae#b", ".#aaaa#.", ".#a##a#.", ".b####b.", "b..bb..b",
-	}),
-	s("Pyrabit", 2, 4.2, { 230, 190, 110 }, { 60, 180, 220 }, {
-		"...##...", "..#aa#..", "..#aa#..", ".#aaaa#.", ".#beeb#.", ".#aaaa#.", "#aaaaaa#", "########",
-	}),
-	s("Walrusk", 3, 3.2, { 140, 110, 120 }, { 230, 200, 190 }, {
-		"..####..", ".#aaaa#.", "#aaaaaa#", "#aeaaea#", "#bb##bb#", "#bwbbwb#", "#awaawa#", ".#w##w#.",
-	}),
-	s("Snobit", 3, 4.2, { 240, 248, 255 }, { 255, 140, 50 }, {
-		"..####..", ".######.", ".#aaaa#.", ".#eaae#.", ".#abba#.", "#aaaaaa#", "#aaaaaa#", ".######.",
-	}),
-	s("Infernox", 4, 3.2, { 190, 30, 40 }, { 255, 200, 70 }, {
-		"w......w", "ww####ww", ".#aaaa#.", "#aaaaaa#", "#eaaaae#", "#aaaaaa#", ".#bbbb#.", "..####..",
-	}),
-	s("Wickle", 4, 4.2, { 245, 235, 215 }, { 255, 150, 40 }, {
-		"...bb...", "..bbbb..", "..bwwb..", "...##...", "..#aa#..", "..#ee#..", "..#aa#..", ".######.",
-	}),
-	s("Ghostick", 5, 3.2, { 235, 235, 255 }, { 255, 90, 180 }, {
-		"..####..", ".#aaaa#.", "#aaaaaa#", "#eaaaae#", "#eaaaae#", "#aaaaaa#", "#aaaaaa#", "#.#aa#.#",
-	}),
-	s("Dicey", 5, 4.2, { 250, 250, 250 }, { 230, 50, 70 }, {
-		"########", "#baaaab#", "#aaaaaa#", "#aeaaea#", "#aaaaaa#", "#baaaab#", "########", ".##..##.",
-	}),
-	s("Boomblip", 5, 5.5, { 60, 65, 90 }, { 255, 160, 40 }, {
-		"...bb...", "..b..b..", "..####..", ".#aaaa#.", "#awaawa#", "#aaaaaa#", ".#aaaa#.", "..####..",
-	}),
-	s("Crocobyte", 6, 3.2, { 80, 150, 70 }, { 235, 230, 150 }, {
-		".##..##.", "#we##ew#", "#aaaaaa#", "#aaaaaa#", "#aaaaaa#", "#w#ww#w#", "#bbbbbb#", ".######.",
-	}),
-	s("Toxibat", 6, 4.2, { 120, 70, 170 }, { 150, 255, 70 }, {
-		"...##...", "#..aa..#", "a######a", "aaeaaeaa", "aaaaaaaa", "a#wwww#a", "#.#aa#.#", "...##...",
-	}),
-	s("Staticky", 6, 5.5, { 190, 90, 70 }, { 90, 255, 200 }, {
-		"#......#", ".#....#.", "########", "#wwwwww#", "#wewwew#", "#wwwwww#", "########", ".#....#.",
-	}),
-	s("Twinklet", 7, 3.2, { 255, 235, 120 }, { 255, 150, 200 }, {
-		"...##...", "..#aa#..", "###aa###", "#aaaaaa#", ".#eaae#.", ".#aaaa#.", "#aaaaaa#", "##.##.##",
-	}),
-	s("Balloony", 7, 4.2, { 240, 80, 90 }, { 255, 230, 120 }, {
-		"..####..", ".#abba#.", "#aabbaa#", "#aebbea#", ".#abba#.", "..#aa#..", "..#..#..", "..####..",
-	}),
-	s("Unibit", 7, 5.5, { 250, 245, 255 }, { 200, 120, 255 }, {
-		"...bb...", "...bb...", "#.#bb#.#", "a##aa##a", "#aaaaaa#", "#eaaaae#", ".#aaaa#.", "..#bb#..",
-	}),
-	s("Astrobit", 8, 3.2, { 235, 240, 250 }, { 60, 90, 180 }, {
-		"..####..", ".#aaaa#.", "#a####a#", "#abbbba#", "#abwwba#", "#a####a#", "##aaaa##", "#a####a#",
-	}),
-	s("Singulo", 8, 4.2, { 110, 50, 200 }, { 255, 170, 70 }, {
-		"..aaaa..", ".a####a.", "a######a", "a#w##w#a", "bbbbbbbb", "a######a", ".a####a.", "..aaaa..",
-	}),
-	s("Cthulbyte", 8, 5.5, { 60, 150, 120 }, { 200, 255, 120 }, {
-		"..####..", ".#aaaa#.", "#aaaaaa#", "#aaaaaa#", "#ebaabe#", "#aaaaaa#", "a#a##a#a", "#.#..#.#",
-	}),
+	s("Bunpost", 1, 1, { 251, 209, 123 }, { 234, 71, 61 }),
+	s("Lutebyte", 1, 1.6, { 28, 106, 144 }, { 247, 201, 103 }),
+	s("Safarix", 2, 1, { 244, 195, 141 }, { 139, 95, 93 }),
+	s("Brawlbit", 2, 1.6, { 248, 154, 62 }, { 213, 49, 48 }),
+	s("Ursabit", 3, 1, { 200, 106, 81 }, { 250, 218, 106 }),
+	s("Fangbyte", 3, 1.6, { 236, 199, 141 }, { 158, 109, 89 }),
+	s("Punchip", 4, 1, { 215, 38, 80 }, { 246, 205, 169 }),
+	s("Pyrobyte", 4, 1.6, { 244, 78, 60 }, { 252, 221, 101 }),
+	s("Ollipix", 5, 1, { 249, 225, 132 }, { 107, 88, 134 }),
+	s("Turbobit", 5, 1.6, { 224, 39, 63 }, { 98, 164, 252 }),
+	s("Bambyte", 6, 1, { 234, 164, 68 }, { 246, 227, 198 }),
+	s("Shinobit", 6, 1.6, { 147, 78, 198 }, { 71, 47, 105 }),
+	s("Aeropix", 7, 1, { 248, 147, 52 }, { 240, 213, 193 }),
+	s("Shieldbit", 7, 1.6, { 59, 113, 236 }, { 248, 203, 75 }),
+	s("Cosmobit", 8, 1, { 219, 149, 116 }, { 245, 240, 235 }),
+	s("Owlgebra", 8, 1.6, { 242, 177, 70 }, { 245, 240, 235 }),
+	-- Added later, so they sit at the end: saves refer to heroes by position.
+	s("Sporelle", 1, 2.4, { 221, 40, 56 }, { 224, 172, 164 }),
+	s("Tigrix", 2, 2.4, { 250, 172, 58 }, { 194, 82, 46 }),
+	s("Valkyrix", 3, 2.4, { 250, 225, 144 }, { 33, 59, 156 }),
+	s("Kitsubit", 4, 2.4, { 248, 139, 88 }, { 165, 54, 43 }),
+	s("Beatbyte", 5, 2.4, { 171, 216, 88 }, { 195, 86, 195 }),
+	s("Sprayla", 6, 2.4, { 247, 218, 100 }, { 143, 114, 213 }),
+	s("Voltbyte", 7, 2.4, { 244, 187, 76 }, { 24, 157, 253 }),
+	s("Corvobit", 8, 2.4, { 96, 76, 123 }, { 241, 205, 145 }),
+	s("Petalyn", 1, 3.2, { 173, 72, 101 }, { 248, 194, 191 }),
+	s("Sylvabit", 1, 4.2, { 245, 221, 61 }, { 123, 213, 112 }),
+	s("Crimbyte", 2, 3.2, { 229, 88, 72 }, { 248, 206, 127 }),
+	s("Solarise", 2, 4.2, { 241, 168, 69 }, { 123, 64, 57 }),
+	s("Glacielle", 3, 3.2, { 74, 110, 233 }, { 242, 204, 144 }),
+	s("Frostbyte", 3, 4.2, { 76, 115, 230 }, { 28, 34, 105 }),
+	s("Onibyte", 4, 3.2, { 209, 47, 63 }, { 253, 231, 107 }),
+	s("Drakonix", 4, 4.2, { 231, 51, 53 }, { 247, 176, 62 }),
+	s("Riffbit", 5, 3.2, { 67, 95, 183 }, { 199, 40, 88 }),
+	s("Idolette", 5, 4.2, { 247, 157, 196 }, { 143, 51, 87 }),
+	s("Hackitty", 5, 5.5, { 20, 215, 249 }, { 88, 68, 130 }),
+	s("Shadowbit", 6, 3.2, { 245, 203, 115 }, { 159, 84, 172 }),
+	s("Antlera", 6, 4.2, { 190, 108, 70 }, { 165, 212, 111 }),
+	s("Hexabyte", 6, 5.5, { 81, 53, 122 }, { 205, 63, 251 }),
+	s("Medibit", 7, 3.2, { 90, 210, 185 }, { 241, 174, 181 }),
+	s("Lunabelle", 7, 4.2, { 106, 126, 230 }, { 247, 217, 180 }),
+	s("Seraphix", 7, 5.5, { 247, 169, 220 }, { 182, 87, 146 }),
+	s("Neonin", 8, 3.2, { 73, 54, 103 }, { 182, 68, 244 }),
+	s("Eclipsa", 8, 4.2, { 128, 116, 199 }, { 245, 163, 57 }),
+	s("Null Prince", 8, 5.5, { 245, 217, 104 }, { 201, 100, 194 }),
 } :: { Species }
 
-local function mix(p: { number }, q: { number }, t: number): { number }
-	return { p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, p[3] + (q[3] - p[3]) * t }
+local art: { [number]: { Art } } = {}
+for _, zone in {
+	require("./Heroes1"), require("./Heroes2"), require("./Heroes3"), require("./Heroes4"),
+	require("./Heroes5"), require("./Heroes6"), require("./Heroes7"), require("./Heroes8"),
+} :: { { [number]: { Art } } } do
+	for id, drawings in zone do
+		art[id] = drawings
+	end
 end
 
-local INK, FOREST, LIME, PALE = { 15, 56, 15 }, { 48, 98, 48 }, { 139, 172, 15 }, { 175, 200, 60 }
-local GREENS: { [string]: { number } } = {
-	["#"] = INK, e = INK, d = INK, n = INK, r = FOREST, b = FOREST, s = FOREST, k = FOREST, l = FOREST, m = FOREST,
-	a = LIME, h = PALE, w = PALE, y = PALE,
-}
-local FIXED: { [string]: { number } } = {
-	e = { 15, 15, 25 }, w = { 255, 255, 255 }, y = { 255, 205, 50 }, r = { 255, 70, 85 },
-	m = { 90, 190, 255 }, l = { 95, 205, 85 }, k = { 130, 140, 160 }, n = { 145, 92, 50 },
-}
+Sprites.ROAMING = 8 -- the small drawing used for heroes that walk around the zones
+-- Better drawings have more and smaller pixels. This is the size of one, next to a pixel of the old 16x16 art.
+Sprites.PIXEL = { 0.51, 0.51, 0.57, 0.58, 0.61, 0.61, 0.62, 0.45 }
 
 function Sprites.rainbow(hue: number): { number }
 	local function channel(offset: number): number
@@ -169,160 +80,13 @@ function Sprites.rainbow(hue: number): { number }
 	return { channel(0), channel(1 / 3), channel(2 / 3) }
 end
 
--- Colour of one sprite character at a given tier. down is 0 at the top, 1 at the bottom.
-function Sprites.color(sp: Species, tier: number, ch: string, down: number): { number }
-	if tier == 1 then
-		return if ch == "a" or ch == "w" then { 240, 240, 240 } else { 25, 25, 25 }
-	elseif tier == 2 then
-		return GREENS[ch]
-	end
-	if ch == "o" then -- outside edge at the top two tiers
-		return if tier == 7 then Sprites.rainbow(down) else { 255, 200 - down * 60, 50 } -- rainbow (animated by the client) or gold
-	end
-	local c: { number }
-	if ch == "#" then
-		c = mix(sp.a, { 10, 10, 20 }, 0.78)
-	elseif ch == "s" then
-		c = mix(sp.a, { 30, 15, 70 }, 0.32)
-	elseif ch == "h" then
-		c = mix(sp.a, { 255, 255, 255 }, 0.45)
-	elseif ch == "b" then
-		c = sp.b
-	elseif ch == "d" then
-		c = mix(sp.b, { 60, 15, 60 }, 0.4)
-	else
-		c = FIXED[ch] or sp.a
-	end
-	if tier == 3 then -- crunchy limited palette
-		return { math.round(c[1] / 85) * 85, math.round(c[2] / 85) * 85, math.round(c[3] / 85) * 85 }
-	elseif tier >= 5 and ch ~= "e" and ch ~= "#" then -- smooth shading
-		return if down < 0.5 then mix(c, { 255, 255, 255 }, (0.5 - down) * 0.4) else mix(c, { 40, 20, 90 }, (down - 0.5) * 0.45)
-	end
-	return c
-end
-
----------------------------------------------------------------- Building each tier's drawing
-local function mirror(rows: { string }): { string }
-	local out = {}
-	for i, r in rows do
-		out[i] = r .. string.reverse(r)
-	end
-	return out
-end
-
--- Draws `top` over `base` at column x, row y. under=true only fills empty pixels.
-local function stamp(base: { string }, top: { string }, x: number, y: number, under: boolean)
-	for i, line in top do
-		local row = base[y + i - 1]
-		if row then
-			local chars = string.split(row, "")
-			for c, ch in string.split(line, "") do
-				local at = x + c - 1
-				if ch ~= "." and chars[at] and (not under or chars[at] == ".") then
-					chars[at] = ch
-				end
-			end
-			base[y + i - 1] = table.concat(chars)
-		end
-	end
-end
-
--- Puts a hat on the highest pixel in the middle of the head.
-local function wear(rows: { string }, hat: { string }): { string }
-	local width = #rows[1]
-	local middle = width // 2
-	local head = 1
-	while head < #rows and string.sub(rows[head], middle, middle) == "." do
-		head += 1
-	end
-	local out = table.clone(rows)
-	while head <= #hat do
-		table.insert(out, 1, string.rep(".", width))
-		head += 1
-	end
-	stamp(out, hat, (width - #hat[1]) // 2 + 1, head - #hat, false)
-	return out
-end
-
--- Turns outline pixels that touch empty space into "o", so only the outside edge
--- glows at the top tiers and dark details such as mouths and visors stay readable.
-local function markOuter(rows: { string }): { string }
-	local out = {}
-	for y, row in rows do
-		local chars = string.split(row, "")
-		for x, ch in chars do
-			if ch == "#" then
-				for _, d in { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } } do
-					local near = rows[y + d[2]]
-					local c = if near then string.sub(near, x + d[1], x + d[1]) else ""
-					if x + d[1] < 1 or c == "" or c == "." then
-						chars[x] = "o"
-						break
-					end
-				end
-			end
-		end
-		out[y] = table.concat(chars)
-	end
-	return out
-end
-
--- Picks an accessory by creature. The first 24 creatures only use the original set,
--- so adding accessories later never changes how they look.
-local function pick(list: { { string } }, original: number, n: number, id: number): { string }
-	return list[n % (if id <= 24 then original else #list) + 1]
-end
-
-local WING_SPACE = 5
-local cache: { [string]: { string } } = {}
-
--- The finished drawing for a creature at a tier.
-function Sprites.art(id: number, tier: number): { string }
-	local key = id .. ":" .. tier
-	if cache[key] then
-		return cache[key]
-	end
-	local rows: { string }
-	if tier <= 2 then
-		rows = table.clone(Sprites.List[id].rows)
-	elseif tier <= 4 then
-		rows = mirror(Forms.List[id].mid)
-	else
-		rows = mirror(Forms.List[id].big)
-	end
-	if tier == 7 then
-		local pad = string.rep(".", WING_SPACE)
-		for i, r in rows do
-			rows[i] = pad .. r .. pad
-		end
-		local left = pick(Forms.Wings, 3, id - 1, id)
-		local right = {}
-		for i, r in left do
-			right[i] = string.reverse(r)
-		end
-		stamp(rows, left, 1, 4, true)
-		stamp(rows, right, #rows[1] - #left[1] + 1, 4, true)
-	end
-	if tier == 2 then
-		rows = wear(rows, pick(Forms.SmallHats, 6, id - 1, id))
-	elseif tier == 4 then
-		rows = wear(rows, pick(Forms.BigHats, 6, id * 5, id))
-	elseif tier >= 6 then
-		rows = markOuter(wear(rows, pick(Forms.Crowns, 3, (id - 1) // 3, id)))
-	end
-	while not string.find(rows[1], "[^.]") do
-		table.remove(rows, 1)
-	end
-	cache[key] = rows
-	return rows
-end
-
 ---------------------------------------------------------------- Reading drawings
--- x and y count from the bottom left. outline is a flag the caller chooses (used for glow).
-export type Cell = { x: number, y: number, r: number, g: number, b: number, width: number, outline: boolean }
+-- A block of equal pixels. x and y are its bottom left pixel, counted from the bottom left of the drawing.
+-- Blocks with a higher layer are painted over the ones below. outline is a flag for glowing pixels.
+export type Cell = { x: number, y: number, r: number, g: number, b: number, width: number, height: number, layer: number, outline: boolean }
 
--- merge=true joins equal neighbours to use fewer parts. down runs 0 (top) to 1 (bottom).
-function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, down: number) -> ({ number }, boolean)): { Cell }
+-- Simple drawings: joins equal neighbours in a row.
+function Sprites.scan(rows: { string }, colorOf: (ch: string) -> ({ number }, boolean)): { Cell }
 	local out: { Cell } = {}
 	for row, line in rows do
 		local x = 1
@@ -330,11 +94,11 @@ function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, do
 			local ch = string.sub(line, x, x)
 			local width = 1
 			if ch ~= "." then
-				while merge and x + width <= #line and string.sub(line, x + width, x + width) == ch do
+				while x + width <= #line and string.sub(line, x + width, x + width) == ch do
 					width += 1
 				end
-				local c, flag = colorOf(ch, (row - 1) / math.max(#rows - 1, 1))
-				table.insert(out, { x = x, y = #rows + 1 - row, r = c[1], g = c[2], b = c[3], width = width, outline = flag })
+				local c, flag = colorOf(ch)
+				table.insert(out, { x = x, y = #rows + 1 - row, r = c[1], g = c[2], b = c[3], width = width, height = 1, layer = 0, outline = flag })
 			end
 			x += width
 		end
@@ -342,23 +106,109 @@ function Sprites.scan(rows: { string }, merge: boolean, colorOf: (ch: string, do
 	return out
 end
 
--- Cells plus the drawing's width and height in pixels.
-function Sprites.cells(id: number, tier: number, merge: boolean): ({ Cell }, number, number)
-	local sp, rows = Sprites.List[id], Sprites.art(id, tier)
-	return Sprites.scan(rows, merge, function(ch, down)
-		return Sprites.color(sp, tier, ch, down), ch == "o"
-	end), #rows[1], #rows
+-- Heroes: covers each colour with as few blocks as possible. A block may run underneath colours that are
+-- painted later, which needs less than half the blocks of joining rows. tall limits the height of a block.
+local function cover(rows: { string }, tall: number): { Cell }
+	local height, width = #rows, #rows[1]
+	local rank: { { number } } = {}
+	local top = 0
+	for y, line in rows do
+		local r = table.create(width, 0)
+		for x = 1, width do
+			local byte = string.byte(line, x)
+			r[x] = if byte == 46 then 0 else byte - 96 -- "." is 0, "a" is 1
+			top = math.max(top, r[x])
+		end
+		rank[y] = r
+	end
+	local out: { Cell } = {}
+	for layer = 1, top do
+		for y = 1, height do
+			for x = 1, width do
+				if rank[y][x] ~= layer then
+					continue
+				end
+				local first = x
+				while first > 1 and math.abs(rank[y][first - 1]) >= layer do
+					first -= 1
+				end
+				local best, bestLeft, bestWidth, bestHeight = 0, x, 1, 1
+				for left = first, x do
+					local right, count = width, 0
+					for down = y, math.min(height, y + tall - 1) do
+						local line = rank[down]
+						local edge = left
+						while edge <= right and math.abs(line[edge]) >= layer do
+							edge += 1
+						end
+						edge -= 1
+						if edge < x then
+							break
+						end
+						if edge < right then -- narrower from here on, so count again
+							right, count = edge, 0
+							for above = y, down - 1 do
+								for at = left, right do
+									count += if rank[above][at] == layer then 1 else 0
+								end
+							end
+						end
+						for at = left, right do
+							count += if line[at] == layer then 1 else 0
+						end
+						if count > best then
+							best, bestLeft, bestWidth, bestHeight = count, left, right - left + 1, down - y + 1
+						end
+					end
+				end
+				for down = y, y + bestHeight - 1 do
+					for at = bestLeft, bestLeft + bestWidth - 1 do
+						if rank[down][at] == layer then
+							rank[down][at] = -layer -- done
+						end
+					end
+				end
+				table.insert(out, {
+					x = bestLeft, y = height - (y + bestHeight - 1) + 1, r = 0, g = 0, b = 0,
+					width = bestWidth, height = bestHeight, layer = layer - 1, outline = false,
+				})
+			end
+		end
+	end
+	return out
 end
 
--- Solid black shape for creatures not found yet.
+function Sprites.art(id: number, tier: number): { string }
+	return art[id][tier].rows
+end
+
+local cache: { [string]: { Cell } } = {}
+
+-- The blocks of a hero's drawing, plus its width and height in pixels. Do not change the blocks: they are shared.
+function Sprites.cells(id: number, tier: number, tall: number?): ({ Cell }, number, number)
+	local drawing = art[id][tier]
+	local key = id .. ":" .. tier .. ":" .. (tall or 0)
+	local cells = cache[key]
+	if not cells then
+		cells = cover(drawing.rows, tall or 99)
+		local colors = string.split(drawing.colors, " ")
+		for _, c in cells do
+			local hex = tonumber(colors[c.layer + 1], 16) :: number
+			c.r, c.g, c.b = hex // 65536, hex // 256 % 256, hex % 256
+			c.outline = drawing.glow ~= nil and string.find(drawing.glow, string.char(97 + c.layer), 1, true) ~= nil
+		end
+		cache[key] = cells
+	end
+	return cells, #drawing.rows[1], #drawing.rows
+end
+
+-- Solid black shape for heroes not found yet.
 function Sprites.silhouette(id: number, tier: number): ({ Cell }, number, number)
 	local rows = {}
 	for i, r in Sprites.art(id, tier) do
-		rows[i] = string.gsub(r, "[^.]", "#")
+		rows[i] = string.gsub(r, "[^.]", "a")
 	end
-	return Sprites.scan(rows, true, function()
-		return { 0, 0, 0 }, false
-	end), #rows[1], #rows
+	return cover(rows, 99), #rows[1], #rows
 end
 
 return Sprites

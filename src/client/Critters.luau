@@ -1,5 +1,5 @@
 --!strict
--- Wild creatures that roam near the camera. Each zone has its own, taken from the creatures you can catch there.
+-- Wild heroes that roam near the camera. Each zone has its own, taken from the ones you can catch there.
 -- They are only for show, so every client runs its own few and the server does nothing.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -19,11 +19,9 @@ local AHEAD, BEHIND, ASIDE = 190, 20, 130 -- studs around the camera that are ke
 local PIXEL = 0.75 -- studs
 local LANE = 15 -- walkers stay this close to the middle of a lane, clear of the scenery
 
+-- Heroes with wings in their roaming drawing
 local FLYERS: { [string]: boolean } = {}
-for _, name in {
-	"Buzzbit", "Emberbug", "Infernox", "Invadot", "Ghostick", "Oculag", "Toxibat", "Cumulo", "Wingling",
-	"Skydrake", "Twinklet", "Balloony", "Voidling", "Reaperror", "Astrobit", "Singulo", "Sunbyte",
-} do
+for _, name in { "Aeropix", "Medibit", "Corvobit" } do
 	FLYERS[name] = true
 end
 
@@ -62,15 +60,12 @@ local function template(id: number): Model
 		return ready
 	end
 	local sp = Sprites.List[id]
-	local cells = Sprites.scan(sp.rows, true, function(ch, down)
-		local c = Sprites.color(sp, 5, ch, down)
-		if ch == "#" then -- softer outline than in the reveal, or small ones look black from afar
-			c = { c[1] + (sp.a[1] - c[1]) * 0.45, c[2] + (sp.a[2] - c[2]) * 0.45, c[3] + (sp.a[3] - c[3]) * 0.45 }
-		end
-		return c, false
-	end)
-	local model, parts = PixelModel.buildCells(cells, CFrame.identity, PIXEL, #sp.rows[1])
+	local cells, columns = Sprites.cells(id, Sprites.ROAMING)
+	local model, parts = PixelModel.buildCells(cells, CFrame.identity, PIXEL * Sprites.PIXEL[Sprites.ROAMING], columns)
 	model.Name = "Wild " .. sp.name
+	for _, p in parts do
+		p.Color = PixelModel.brighten(p.Color)
+	end
 	-- Welded to one anchored part, so moving that part moves the whole creature.
 	local root = Instance.new("Part")
 	root.Name = "Root"

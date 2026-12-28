@@ -69,7 +69,7 @@ BitArt.List = {
 
 function BitArt.cells(bit: number): { Sprites.Cell }
 	local art = BitArt.List[bit]
-	return Sprites.scan(art.rows, true, function(ch)
+	return Sprites.scan(art.rows, function(ch)
 		return art.palette[ch], string.find(art.glow, ch, 1, true) ~= nil
 	end)
 end

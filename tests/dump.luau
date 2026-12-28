@@ -1,6 +1,6 @@
--- Prints every creature's pixels at every tier, for drawing a preview sheet.
+-- Prints every hero's blocks at every tier, in painting order, for drawing a preview sheet.
 local S = require("../src/shared/Sprites")
 for i in S.List do for t = 1, 7 do
-	local cells, w, h = S.cells(i, t, false)
-	for _, c in cells do print(i, t, w, h, c.x, c.y, c.r // 1, c.g // 1, c.b // 1) end
+	local cells, w, h = S.cells(i, t)
+	for _, c in cells do print(i, t, w, h, c.x, c.y, c.width, c.height, c.r, c.g, c.b) end
 end end

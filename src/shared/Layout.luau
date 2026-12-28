@@ -32,9 +32,9 @@ function Layout.chest(plot: number): Vector3
 	return Vector3.new(Layout.laneX(plot) - 22, 0, -5.5)
 end
 
--- Pixel size for a creature in the rack: small ones look small, big ones still fit their slot.
-function Layout.rackPixel(columns: number): number
-	return math.min(0.65, 8.4 / columns)
+-- Pixel size for a hero in the rack; detail is Sprites.PIXEL of its bit depth. Small ones look small, big ones still fit their slot.
+function Layout.rackPixel(columns: number, detail: number): number
+	return math.min(0.65 * detail, 8.4 / columns)
 end
 
 -- Pen slots: two rows of six behind the player, facing the field.
