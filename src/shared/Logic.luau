@@ -21,29 +21,71 @@ export type State = {
 	quests: { number }, -- progress of today's three; -1 = claimed
 	lucky: { number }, -- lucky throws waiting: the lowest tier of each, best one last
 	inv: { [string]: number }, -- "species:tier" -> how many you own
-	index: { [string]: boolean }, -- everything ever collected
+	bag: { [string]: number }, -- pixels taken off the rack by hand; never sold together with the spares
+	pins: { [string]: number }, -- pixels put on the rack by hand
+	index: { [string]: boolean }, -- everything ever collected, "species:tier"
+	special: { [string]: boolean }, -- every finish ever collected, "species*finish"
+	fresh: { [string]: boolean }, -- entries of both kinds whose reward is not claimed yet
+	level: number, -- Overclock level
+	xp: number, -- seconds of Overclock since the last level
+	chestAt: number, -- when the free chest is full again
+	last: string, -- the pixel a mutation re-roll works on
+	receipts: { string }, -- Robux purchases already handed out
 }
-export type Entry = { key: string, species: number, tier: number, income: number }
+export type Entry = { key: string, species: number, tier: number, size: number, finish: number, income: number }
+-- What one throw or egg gives. chance = how likely exactly this was.
+export type Catch = { species: number, tier: number, size: number, finish: number, chance: number, isNew: boolean }
 
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
 		throws = 0, lastSeen = 0, reboots = 0, tutorial = 0,
-		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, index = {},
+		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, bag = {}, pins = {}, index = {}, special = {}, fresh = {},
+		level = 1, xp = 0, chestAt = 0, last = "", receipts = {},
 	}
 end
 
-function Logic.key(species: number, tier: number): string
-	return species .. ":" .. tier
+-- "species:tier", or "species:tier:size:finish" for a mutated pixel (0 = none of that kind).
+function Logic.key(species: number, tier: number, size: number?, finish: number?): string
+	local plain = species .. ":" .. tier
+	return if (size or 0) > 0 or (finish or 0) > 0 then plain .. ":" .. (size or 0) .. ":" .. (finish or 0) else plain
 end
 
-function Logic.parseKey(key: string): (number?, number?)
-	local a, b = string.match(key, "^(%d+):(%d+)$")
-	local species, tier = tonumber(a), tonumber(b)
-	if species and tier and Sprites.List[species] and Config.Tiers[tier] then
-		return species, tier
+function Logic.parseKey(key: string): (number?, number?, number, number)
+	local a, b, c, d = string.match(key, "^(%d+):(%d+):(%d+):(%d+)$")
+	if not a then
+		a, b = string.match(key, "^(%d+):(%d+)$")
+	end
+	local species, tier, size, finish = tonumber(a), tonumber(b), tonumber(c) or 0, tonumber(d) or 0
+	if species and tier and Sprites.List[species] and Config.Tiers[tier] and size <= #Config.Sizes and finish <= #Config.Finishes then
+		return species, tier, size, finish
+	end
+	return nil, nil, 0, 0
+end
+
+-- Index entry of a finish: any size and bit depth counts.
+function Logic.finishKey(species: number, finish: number): string
+	return species .. "*" .. finish
+end
+function Logic.parseFinish(key: string): (number?, number?)
+	local a, b = string.match(key, "^(%d+)%*(%d+)$")
+	local species, finish = tonumber(a), tonumber(b)
+	if species and finish and Sprites.List[species] and Config.Finishes[finish] then
+		return species, finish
 	end
 	return nil, nil
+end
+
+-- "MEGA GOLD", or "" without a mutation.
+function Logic.mutationName(size: number, finish: number): string
+	local words = {}
+	if size > 0 then
+		table.insert(words, Config.Sizes[size].name)
+	end
+	if finish > 0 then
+		table.insert(words, Config.Finishes[finish].name)
+	end
+	return table.concat(words, " ")
 end
 
 -- Repairs saved data: fills in new fields and drops anything invalid.
@@ -75,6 +117,17 @@ function Logic.sanitize(raw: any): State
 	st.dailyDay = num("dailyDay", 0, 1e6, true)
 	st.streak = num("streak", 0, 1e6, true)
 	st.questDay = num("questDay", 0, 1e6, true)
+	st.level = num("level", 1, 1e6, true)
+	st.xp = num("xp", 0, 1e6, false)
+	st.chestAt = num("chestAt", 0, 1e12, true)
+	if type(raw.last) == "string" and Logic.parseKey(raw.last) then
+		st.last = raw.last
+	end
+	for _, id in (if type(raw.receipts) == "table" then raw.receipts else {}) :: any do
+		if type(id) == "string" then
+			table.insert(st.receipts, id)
+		end
+	end
 	for _, tier in (if type(raw.lucky) == "table" then raw.lucky else {}) :: any do
 		if type(tier) == "number" and Config.Tiers[tier] and #st.lucky < 50 then
 			table.insert(st.lucky, tier)
@@ -88,9 +141,15 @@ function Logic.sanitize(raw: any): State
 		end
 	end
 	for key, count in (if type(raw.inv) == "table" then raw.inv else {}) :: any do
-		if type(key) == "string" and Logic.parseKey(key) and type(count) == "number" and (count :: number) >= 1 then
-			st.inv[key] = math.floor(count)
-			st.index[key] = true
+		if type(key) == "string" and type(count) == "number" and (count :: number) >= 1 then
+			local species, tier, _, finish = Logic.parseKey(key)
+			if species and tier then
+				st.inv[key] = math.floor(count)
+				st.index[Logic.key(species, tier)] = true
+				if finish > 0 then
+					st.special[Logic.finishKey(species, finish)] = true
+				end
+			end
 		end
 	end
 	for key in (if type(raw.index) == "table" then raw.index else {}) :: any do
@@ -98,12 +157,32 @@ function Logic.sanitize(raw: any): State
 			st.index[key] = true
 		end
 	end
+	for key in (if type(raw.special) == "table" then raw.special else {}) :: any do
+		if type(key) == "string" and Logic.parseFinish(key) then
+			st.special[key] = true
+		end
+	end
+	for key in (if type(raw.fresh) == "table" then raw.fresh else {}) :: any do
+		if type(key) == "string" and (st.index[key] or st.special[key]) then
+			st.fresh[key] = true
+		end
+	end
+	for name, list in { bag = st.bag, pins = st.pins } do
+		for key, count in (if type(raw[name]) == "table" then raw[name] else {}) :: any do
+			if type(key) == "string" and type(count) == "number" and count >= 1 and st.inv[key] then
+				list[key] = math.floor(count)
+			end
+		end
+	end
+	Logic.tidy(st)
 	return st
 end
 
-function Logic.incomeOf(species: number, tier: number): number
+function Logic.incomeOf(species: number, tier: number, size: number?, finish: number?): number
 	local sp = Sprites.List[species]
+	local big, special = Config.Sizes[size or 0], Config.Finishes[finish or 0]
 	return Config.Zones[sp.zone].base * sp.mult * Config.Tiers[tier].mult
+		* (if big then big.mult else 1) * (if special then special.mult else 1)
 end
 
 -- Distance is logarithmic: 10x the power = one zone further.
@@ -133,16 +212,32 @@ end
 function Logic.climbStep(tier: number): number
 	return if tier >= 6 then 0.24 else 0.17
 end
-function Logic.revealTime(tier: number): number
-	return Config.REVEAL_SECONDS + (tier - 1) * Logic.climbStep(tier) + (if tier >= 6 then 1 else 0)
+function Logic.revealTime(tier: number, mutated: boolean?): number
+	return (if mutated then 1 else 0) + Config.REVEAL_SECONDS + (tier - 1) * Logic.climbStep(tier) + (if tier >= 6 then 1 else 0)
 end
 
--- Chance (0..1) of every tier at a given luck. The shop shows these numbers.
-function Logic.odds(luck: number): { number }
+function Logic.grade(accuracy: number): number
+	local grade = 1
+	for i, g in Config.Grades do
+		if accuracy >= g.from then
+			grade = i
+		end
+	end
+	return grade
+end
+
+-- Luck a throw collects on its way: a better throw and a longer flight both help.
+function Logic.flightLuck(accuracy: number, zone: number): number
+	return Config.Grades[Logic.grade(accuracy)].luck * (1 + Config.ZONE_LUCK * (zone - 1))
+end
+
+-- Chance (0..1) of every tier. luck comes from the Bit, boost from the throw, passes and events.
+-- The odds window shows exactly these numbers.
+function Logic.odds(luck: number, boost: number?): { number }
 	local total = 0
 	local out: { number } = {}
 	for i, tier in Config.Tiers do
-		out[i] = tier.weight * luck ^ (i - 1)
+		out[i] = tier.weight * luck ^ (i - 1) * (if i >= Config.LUCK_TIER then boost or 1 else 1)
 		total += out[i]
 	end
 	for i in out do
@@ -151,15 +246,72 @@ function Logic.odds(luck: number): { number }
 	return out
 end
 
--- rand returns 0..1. Gives back species id and tier.
-function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: number): (number, number)
+-- Chance of each size or finish; [0] = none. Some only exist while the Luck Storm is on.
+function Logic.mutationOdds(list: { Config.Mutation }, boost: number, storm: boolean?): { [number]: number }
+	local none, some = 1, 0
+	for _, m in list do
+		if storm or not m.storm then
+			none -= m.chance
+			some += m.chance * boost
+		end
+	end
+	local total = none + some
+	local out: { [number]: number } = { [0] = none / total }
+	for i, m in list do
+		out[i] = if storm or not m.storm then m.chance * boost / total else 0
+	end
+	return out
+end
+
+local function choose(rand: () -> number, odds: { [number]: number }, first: number): number
+	local pick = rand()
+	for i = first, #odds do
+		pick -= odds[i]
+		if pick < 0 then
+			return i
+		end
+	end
+	return first
+end
+
+function Logic.mutate(rand: () -> number, boost: number, storm: boolean?): (number, number, number)
+	local sizes, finishes = Logic.mutationOdds(Config.Sizes, boost, storm), Logic.mutationOdds(Config.Finishes, boost, storm)
+	local size, finish = choose(rand, sizes, 0), choose(rand, finishes, 0)
+	return size, finish, sizes[size] * finishes[finish]
+end
+
+-- A paid re-roll always gives a mutation: the same chances with "nothing" taken out.
+function Logic.rerollOdds(): { { size: number, finish: number, chance: number } }
+	local sizes, finishes = Logic.mutationOdds(Config.Sizes, 1), Logic.mutationOdds(Config.Finishes, 1)
+	local out, some = {}, 1 - sizes[0] * finishes[0]
+	for size = 0, #Config.Sizes do
+		for finish = 0, #Config.Finishes do
+			if size + finish > 0 and finishes[finish] > 0 then
+				table.insert(out, { size = size, finish = finish, chance = sizes[size] * finishes[finish] / some })
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.chance > b.chance
+	end)
+	return out
+end
+
+-- rand returns 0..1. Gives back species id, tier, and how likely that result was.
+function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: number, boost: number?): (number, number, number)
+	local odds = Logic.odds(luck, boost)
 	local pick, tier = rand(), 1
-	for i, chance in Logic.odds(luck) do
+	for i, chance in odds do
 		tier = i
 		pick -= chance
 		if pick < 0 then
 			break
 		end
+	end
+	tier = math.max(tier, minTier)
+	local tierChance = 0
+	for i = if tier == minTier then 1 else tier, tier do
+		tierChance += odds[i]
 	end
 	local choices: { number } = {}
 	for id, sp in Sprites.List do
@@ -172,24 +324,204 @@ function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: num
 	for i in choices do
 		total += Config.SPECIES_CHANCE[i]
 	end
-	local species = choices[1]
+	local species, speciesChance = choices[1], 0
 	local which = rand() * total
 	for i, id in choices do
-		species = id
+		species, speciesChance = id, Config.SPECIES_CHANCE[i] / total
 		which -= Config.SPECIES_CHANCE[i]
 		if which < 0 then
 			break
 		end
 	end
-	return species, math.max(tier, minTier)
+	return species, tier, tierChance * speciesChance
 end
 
-function Logic.add(st: State, species: number, tier: number): boolean
-	local key = Logic.key(species, tier)
-	local isNew = not st.index[key]
+function Logic.add(st: State, species: number, tier: number, size: number?, finish: number?): boolean
+	local key, entry = Logic.key(species, tier, size, finish), Logic.key(species, tier)
+	local isNew = not st.index[entry]
 	st.inv[key] = (st.inv[key] or 0) + 1
-	st.index[key] = true
+	st.index[entry] = true
+	if isNew then
+		st.fresh[entry] = true
+	end
+	if finish and finish > 0 then
+		local special = Logic.finishKey(species, finish)
+		if not st.special[special] then
+			st.special[special], st.fresh[special] = true, true
+			isNew = true
+		end
+	end
+	st.last = key
 	return isNew
+end
+
+---------------------------------------------------------------- Index rewards
+-- Cash for claiming an entry.
+function Logic.entryCash(st: State, key: string): number
+	local species, finish = Logic.parseFinish(key)
+	if species then
+		return Logic.incomeOf(species, 3, 0, finish) * Logic.bonus(st) * Config.FINISH_CASH_SECONDS
+	end
+	local plain, tier = Logic.parseKey(key)
+	return if plain and tier then Logic.incomeOf(plain, tier) * Logic.bonus(st) * Config.INDEX_CASH_SECONDS else 0
+end
+
+-- key = one entry, or "all". Returns the cash and how many entries it was for.
+function Logic.claimIndex(st: State, key: string): (number, number)
+	local keys = {}
+	if key == "all" then
+		for entry in st.fresh do
+			table.insert(keys, entry)
+		end
+	elseif st.fresh[key] then
+		keys[1] = key
+	end
+	local cash = 0
+	for _, entry in keys do
+		cash += Logic.entryCash(st, entry)
+		st.fresh[entry] = nil
+	end
+	st.cash += cash
+	return cash, #keys
+end
+
+-- How likely an entry is with one throw into its zone.
+function Logic.entryChance(key: string, luck: number, boost: number, storm: boolean): number
+	local species, finish = Logic.parseFinish(key)
+	local tier: number? = nil
+	if not species then
+		species, tier = Logic.parseKey(key)
+	end
+	if not species then
+		return 0
+	end
+	local total, own, place = 0, 0, 0
+	for id, sp in Sprites.List do
+		if sp.zone == Sprites.List[species].zone then
+			place += 1
+			total += Config.SPECIES_CHANCE[place]
+			own = if id == species then Config.SPECIES_CHANCE[place] else own
+		end
+	end
+	return own / total * (if tier then Logic.odds(luck, boost)[tier] else Logic.mutationOdds(Config.Finishes, boost, storm)[finish :: number])
+end
+
+-- Power multiplier for the finishes found.
+function Logic.finishBonus(st: State): number
+	local count = 0
+	for _ in st.special do
+		count += 1
+	end
+	return 1 + count * Config.FINISH_POWER
+end
+
+---------------------------------------------------------------- Fuse
+-- Everything that can be fused, best first.
+function Logic.fusable(st: State): { string }
+	local out = {}
+	local worth: { [string]: number } = {}
+	for key, count in st.inv do
+		local species, tier, size, finish = Logic.parseKey(key)
+		if count >= Config.FUSE_COUNT and species and tier and tier < #Config.Tiers then
+			table.insert(out, key)
+			worth[key] = Logic.incomeOf(species, tier + 1, size, finish)
+		end
+	end
+	table.sort(out, function(a, b)
+		if worth[a] ~= worth[b] then
+			return worth[a] > worth[b]
+		end
+		return a < b
+	end)
+	return out
+end
+
+-- Three equal pixels become the same creature one bit depth higher, mutation included.
+function Logic.fuse(st: State, key: string): Catch?
+	local species, tier, size, finish = Logic.parseKey(key)
+	local count = st.inv[key] or 0
+	if not species or not tier or tier >= #Config.Tiers or count < Config.FUSE_COUNT then
+		return nil
+	end
+	st.inv[key] = if count > Config.FUSE_COUNT then count - Config.FUSE_COUNT else nil
+	Logic.tidy(st)
+	local isNew = Logic.add(st, species, tier + 1, size, finish)
+	return { species = species, tier = tier + 1, size = size, finish = finish, chance = 1, isNew = isNew }
+end
+
+---------------------------------------------------------------- Robux
+-- Creatures an egg can hold: every zone the player has found something in.
+function Logic.eggSpecies(st: State): { number }
+	local found, best = Logic.zonesFound(st), 1
+	for zone, count in found do
+		if count > 0 then
+			best = zone
+		end
+	end
+	local out = {}
+	for id, sp in Sprites.List do
+		if sp.zone <= best then
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
+function Logic.hatch(st: State, egg: string, rand: () -> number): Catch
+	local info, list = Config.Eggs[egg], Logic.eggSpecies(st)
+	local tier = choose(rand, info.odds, 1)
+	while info.odds[tier] == 0 do -- only when rounding leaves the roll just past the end
+		tier += 1
+	end
+	local species = list[math.min(math.floor(rand() * #list) + 1, #list)]
+	local isNew = Logic.add(st, species, tier, 0, info.finish)
+	return { species = species, tier = tier, size = 0, finish = info.finish, chance = info.odds[tier] / #list, isNew = isNew }
+end
+
+-- Rolls a new mutation for the last pixel and keeps the better one, so it can never get worse.
+function Logic.reroll(st: State, rand: () -> number): Catch?
+	local species, tier, size, finish = Logic.parseKey(st.last)
+	if not species or not tier or not st.inv[st.last] then
+		return nil
+	end
+	local list = Logic.rerollOdds()
+	local pick, got = rand(), list[#list]
+	for _, option in list do
+		pick -= option.chance
+		if pick < 0 then
+			got = option
+			break
+		end
+	end
+	if Logic.incomeOf(species, tier, got.size, got.finish) > Logic.incomeOf(species, tier, size, finish) then
+		local left = st.inv[st.last] - 1
+		st.inv[st.last] = if left > 0 then left else nil
+		Logic.tidy(st)
+		size, finish = got.size, got.finish
+		Logic.add(st, species, tier, size, finish)
+	end
+	return { species = species, tier = tier, size = size, finish = finish, chance = got.chance, isNew = false }
+end
+
+---------------------------------------------------------------- Luck Storm
+-- Whether it is on, and the seconds until that changes.
+function Logic.event(now: number): (boolean, number)
+	local at = now % Config.EVENT_EVERY
+	if at < Config.EVENT_SECONDS then
+		return true, Config.EVENT_SECONDS - at
+	end
+	return false, Config.EVENT_EVERY - at
+end
+
+-- How many of a creature at a bit depth the player has, with any mutation.
+function Logic.owned(st: State, species: number, tier: number): number
+	local total = 0
+	for size = 0, #Config.Sizes do
+		for finish = 0, #Config.Finishes do
+			total += st.inv[Logic.key(species, tier, size, finish)] or 0
+		end
+	end
+	return total
 end
 
 -- Multiplies all cash and Power earned.
@@ -257,28 +589,106 @@ function Logic.reboot(st: State): boolean
 	return true
 end
 
--- The pen always shows your best pixels, one entry per slot.
-function Logic.pen(st: State): { Entry }
-	local all: { Entry } = {}
-	local bonus = Logic.bonus(st)
-	for key, count in st.inv do
-		local species, tier = Logic.parseKey(key)
-		if species and tier then
-			for _ = 1, math.min(count, st.slots) do
-				table.insert(all, { key = key, species = species, tier = tier, income = Logic.incomeOf(species, tier) * bonus })
+-- Hand-picked pixels can not be more than the player owns, or than fit on the rack.
+function Logic.tidy(st: State)
+	local room = st.slots
+	for _, list in { st.bag, st.pins } do
+		for key, count in table.clone(list) do
+			local most = (st.inv[key] or 0) - (if list == st.pins then st.bag[key] or 0 else 0)
+			if list == st.pins then
+				most = math.min(most, room)
+			end
+			count = math.min(count, most)
+			list[key] = if count > 0 then count else nil
+			if list == st.pins then
+				room -= math.max(count, 0)
 			end
 		end
 	end
-	table.sort(all, function(p: Entry, q: Entry)
+end
+
+-- Takes one pixel off the rack, or puts a spare aside.
+function Logic.pickUp(st: State, key: string): boolean
+	if (st.inv[key] or 0) <= (st.bag[key] or 0) then
+		return false
+	end
+	st.bag[key] = (st.bag[key] or 0) + 1
+	Logic.tidy(st)
+	return true
+end
+
+-- Puts one more of this pixel on the rack; the weakest one that was not placed by hand makes room.
+function Logic.place(st: State, key: string): boolean
+	local pinned, onRack = 0, 0
+	for _, count in st.pins do
+		pinned += count
+	end
+	for _, e in Logic.pen(st) do
+		onRack += if e.key == key then 1 else 0
+	end
+	local want = math.max(onRack, st.pins[key] or 0) + 1
+	if want > (st.inv[key] or 0) or pinned - (st.pins[key] or 0) + want > st.slots then
+		return false
+	end
+	st.pins[key] = want
+	local free = st.inv[key] - (st.bag[key] or 0)
+	if want > free then
+		local left = (st.bag[key] or 0) - (want - free)
+		st.bag[key] = if left > 0 then left else nil
+	end
+	return true
+end
+
+-- Back to the best pixels, whatever was picked by hand.
+function Logic.equipBest(st: State)
+	st.bag, st.pins = {}, {}
+end
+
+function Logic.priceOf(st: State, key: string): number
+	local species, tier, size, finish = Logic.parseKey(key)
+	return if species and tier then Logic.incomeOf(species, tier, size, finish) * Logic.bonus(st) * Config.SELL_SECONDS else 0
+end
+
+function Logic.sellOne(st: State, key: string): number?
+	local count = st.inv[key]
+	if not count then
+		return nil
+	end
+	local price = Logic.priceOf(st, key)
+	st.inv[key] = if count > 1 then count - 1 else nil
+	st.cash += price
+	Logic.tidy(st)
+	return price
+end
+
+-- What stands on the rack, one entry per slot: pixels placed by hand, then the best of the rest.
+function Logic.pen(st: State): { Entry }
+	local all: { Entry } = {}
+	local out: { Entry } = {}
+	local bonus = Logic.bonus(st)
+	for key, count in st.inv do
+		local species, tier, size, finish = Logic.parseKey(key)
+		if species and tier then
+			local pinned = st.pins[key] or 0
+			for i = 1, math.min(count - (st.bag[key] or 0), st.slots) do
+				table.insert(if i <= pinned then out else all, {
+					key = key, species = species, tier = tier, size = size, finish = finish,
+					income = Logic.incomeOf(species, tier, size, finish) * bonus,
+				})
+			end
+		end
+	end
+	local function better(p: Entry, q: Entry): boolean
 		if p.income ~= q.income then
 			return p.income > q.income
 		end
 		return p.key < q.key
-	end)
-	local out = {}
-	for i = 1, math.min(st.slots, #all) do
-		out[i] = all[i]
 	end
+	table.sort(all, better)
+	for i = 1, math.min(st.slots - #out, #all) do
+		table.insert(out, all[i])
+	end
+	table.sort(out, better)
 	return out
 end
 
@@ -295,13 +705,16 @@ local function leftovers(st: State): ({ [string]: number }, number, number)
 	for _, e in Logic.pen(st) do
 		keep[e.key] = (keep[e.key] or 0) + 1
 	end
+	for key, count in st.bag do
+		keep[key] = (keep[key] or 0) + count
+	end
 	local value, sold, bonus = 0, 0, Logic.bonus(st)
 	for key, count in st.inv do
 		local extra = count - (keep[key] or 0)
-		local species, tier = Logic.parseKey(key)
+		local species, tier, size, finish = Logic.parseKey(key)
 		if extra > 0 and species and tier then
 			sold += extra
-			value += extra * Logic.incomeOf(species, tier) * bonus * Config.SELL_SECONDS
+			value += extra * Logic.incomeOf(species, tier, size, finish) * bonus * Config.SELL_SECONDS
 		end
 	end
 	return keep, value, sold
@@ -363,6 +776,30 @@ function Logic.tutorial(st: State, threw: boolean)
 	end
 end
 
+---------------------------------------------------------------- Overclock
+function Logic.trainGain(st: State): number
+	return Config.Trainers[st.trainer].gain * Logic.bonus(st) * Logic.finishBonus(st)
+end
+
+function Logic.xpNeed(level: number): number
+	return math.min(4 + level, 20)
+end
+
+-- Overclocks for dt seconds. Every level pays a fifth of its training again; returns that bonus.
+function Logic.train(st: State, dt: number, multiplier: number): number?
+	local gain = Logic.trainGain(st) * multiplier
+	st.power += gain * dt
+	st.xp += dt
+	local need = Logic.xpNeed(st.level)
+	if st.xp < need then
+		return nil
+	end
+	st.xp -= need
+	st.level += 1
+	st.power += gain * need * 0.2
+	return gain * need * 0.2
+end
+
 ---------------------------------------------------------------- Daily reward and quests
 function Logic.dayOf(now: number): number
 	return now // 86400
@@ -416,7 +853,7 @@ end
 -- What a reward is worth to this player right now.
 function Logic.rewardWorth(st: State, reward: Config.Reward): (number, number)
 	local cash = math.max(25 * reward.cash, math.floor(Logic.income(st) * reward.cash * 60))
-	return cash, math.floor(Config.Trainers[st.trainer].gain * Logic.bonus(st) * reward.power * 60)
+	return cash, math.floor(Logic.trainGain(st) * reward.power * 60)
 end
 
 local function addLucky(st: State, tier: number)
@@ -449,6 +886,15 @@ function Logic.claimDaily(st: State, day: number): (number?, number?)
 	st.dailyDay = day
 	return give(st, reward)
 end
+
+function Logic.claimChest(st: State, now: number): (number?, number?)
+	if now < st.chestAt then
+		return nil, nil
+	end
+	st.chestAt = now + Config.CHEST_SECONDS
+	return give(st, Config.CHEST_REWARD)
+end
+Logic.give = give
 
 function Logic.claimQuest(st: State, i: number): (number?, number?)
 	local quest = Logic.quests(st.questDay)[i]

@@ -27,6 +27,10 @@ function Layout.trainPad(plot: number): Vector3
 	return Vector3.new(Layout.laneX(plot) + 21, 0, -14)
 end
 
+function Layout.chest(plot: number): Vector3
+	return Vector3.new(Layout.laneX(plot) - 22, 0, -5.5)
+end
+
 -- Pixel size for a creature in the rack: small ones look small, big ones still fit their slot.
 function Layout.rackPixel(columns: number): number
 	return math.min(0.65, 8.4 / columns)

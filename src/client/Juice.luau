@@ -95,6 +95,37 @@ function Juice.popModel(model: Model)
 	end
 end
 
+-- Broken ground around a landing spot.
+function Juice.crater(at: Vector3, ground: Color3, seconds: number)
+	local pieces = {}
+	local function piece(size: Vector3, cf: CFrame, color: Color3)
+		local p = voxel(1, color, at, false)
+		p.Size = size
+		p.CFrame = cf * CFrame.new(0, -2, 0)
+		TweenService:Create(p, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = cf }):Play()
+		table.insert(pieces, p)
+	end
+	local dark = ground:Lerp(Color3.new(0, 0, 0), 0.45)
+	piece(Vector3.new(11, 0.2, 11), CFrame.new(at + Vector3.new(0, 0.12, 0)), dark)
+	for i = 0, 9 do
+		local out = CFrame.new(at) * CFrame.Angles(0, (i + math.random() * 0.5) * math.pi / 5, 0)
+		-- Slabs tilted away from the middle, and cracks running outwards.
+		piece(Vector3.new(3 + math.random() * 1.5, 0.9, 2.2), out * CFrame.new(0, 0.5, -6.3) * CFrame.Angles(math.rad(-28), 0, 0), ground:Lerp(dark, math.random() * 0.6))
+		if i % 2 == 0 then
+			piece(Vector3.new(0.45, 0.16, 4 + math.random() * 4), out * CFrame.new(1, 0.14, -9.5) * CFrame.Angles(0, 0.3, 0), dark)
+		end
+	end
+	task.delay(seconds, function()
+		for _, p in pieces do
+			TweenService:Create(p, TweenInfo.new(0.4), { Position = p.Position - Vector3.new(0, 2.5, 0) }):Play()
+		end
+		task.wait(0.4)
+		for _, p in pieces do
+			p:Destroy()
+		end
+	end)
+end
+
 -- Flat square ring of light spreading over the ground.
 function Juice.shockwave(at: Vector3, color: Color3, width: number)
 	local p = voxel(1, color, at + Vector3.new(0, 0.4, 0), true)

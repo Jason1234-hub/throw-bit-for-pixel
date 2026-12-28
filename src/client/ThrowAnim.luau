@@ -69,6 +69,19 @@ local FOLLOW = body({
 	LeftHip = turn(48, 0, 0), LeftKnee = turn(-56, 0, 0), LeftAnkle = turn(10, 0, 0),
 }, Vector3.new(0, -0.32, -1.3), 25, 30, 40)
 
+-- Overclock exercise: presses up and down.
+local PRESS_LOW = body({
+	RightShoulder = rightArm(20, 50, -90), RightElbow = turn(125, 0, 0),
+	LeftShoulder = leftArm(20, 50, -90), LeftElbow = turn(125, 0, 0),
+	RightHip = turn(38, 0, 8), RightKnee = turn(-70, 0, 0), RightAnkle = turn(30, 0, -8),
+	LeftHip = turn(38, 0, -8), LeftKnee = turn(-70, 0, 0), LeftAnkle = turn(30, 0, 8),
+}, Vector3.new(0, -0.42, 0), 0, 0, 4)
+local PRESS_HIGH = body({
+	RightShoulder = rightArm(0, 168, -90), RightElbow = turn(8, 0, 0),
+	LeftShoulder = leftArm(0, 168, -90), LeftElbow = turn(8, 0, 0),
+	RightHip = turn(0, 0, 8), RightAnkle = turn(0, 0, -8), LeftHip = turn(0, 0, -8), LeftAnkle = turn(0, 0, 8),
+}, Vector3.new(0, 0, 0), 0, 0, -3)
+
 local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
 end
@@ -128,6 +141,10 @@ function ThrowAnim.windUp(character: Model)
 	start(character, "aim")
 end
 
+function ThrowAnim.train(character: Model)
+	start(character, "train")
+end
+
 function ThrowAnim.relax(character: Model)
 	if states[character] then
 		start(character, "relax")
@@ -156,6 +173,8 @@ local function step(s: State, dt: number)
 		local rock = math.sin(s.clock * 5)
 		s.now.Waist *= turn(0, rock * 4, 0)
 		s.now.RightShoulder *= turn(0, rock * 6, 0)
+	elseif s.mode == "train" then -- one press a second, together with the Power
+		mix(PRESS_LOW, PRESS_HIGH, smooth(0.5 - 0.5 * math.cos(s.clock * math.pi * 2)), s.now)
 	elseif s.mode == "throw" then
 		local from, begun = s.from, 0
 		for _, key in KEYS do

@@ -179,7 +179,7 @@ function Tutorial.start(gui: ScreenGui, targets: Targets, look: () -> View)
 				say = "Press HOME to go back to your rack"
 				point(targets.home, "right")
 			elseif view.aiming then
-				say = "Press again when the marker is in the GREEN middle!"
+				say = "Press again when the marker is at the GREEN top!"
 				point(targets.meter)
 			else
 				say = if step == 1 then "Press THROW to throw your first Bit" else "Throw again! Your Bit flies much further now"

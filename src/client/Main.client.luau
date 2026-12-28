@@ -21,6 +21,10 @@ local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
 local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Detail = require(script.Parent:WaitForChild("Detail"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local Extras = require(script.Parent:WaitForChild("Extras"))
+local Index = require(script.Parent:WaitForChild("Index"))
+local Pixels = require(script.Parent:WaitForChild("Pixels"))
 local Tutorial = require(script.Parent:WaitForChild("Tutorial"))
 local Critters = require(script.Parent:WaitForChild("Critters"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -36,15 +40,11 @@ local state: Logic.State? = nil
 local myPlot = 0
 local revealing = false -- while true, new state waits so nothing spoils the reveal
 
-local DARK = Color3.fromRGB(28, 28, 46)
-local PANEL = Color3.fromRGB(44, 44, 70)
-local WHITE = Color3.new(1, 1, 1)
-local GREEN = Color3.fromRGB(80, 220, 110)
-local YELLOW = Color3.fromRGB(255, 210, 60)
-local PINK = Color3.fromRGB(255, 85, 150)
-local BLUE = Color3.fromRGB(80, 150, 255)
+local DARK, PANEL, WHITE, GREEN = Ui.DARK, Ui.PANEL, Ui.WHITE, Ui.GREEN
+local YELLOW, PINK, BLUE = Ui.YELLOW, Ui.PINK, Ui.BLUE
+local frame, outline, label, button = Ui.frame, Ui.outline, Ui.label, Ui.button
 
----------------------------------------------------------------- UI helpers
+---------------------------------------------------------------- Screen
 local gui = Instance.new("ScreenGui")
 gui.Name = "GameUI"
 gui.ResetOnSpawn = false
@@ -58,60 +58,6 @@ local function rescale()
 end
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 rescale()
-
-local function frame(parent: Instance, size: UDim2, pos: UDim2, color: Color3): Frame
-	local f = Instance.new("Frame")
-	f.Size = size
-	f.Position = pos
-	f.BackgroundColor3 = color
-	f.BorderSizePixel = 0
-	f.Parent = parent
-	return f
-end
-
-local function outline(o: GuiObject, thickness: number)
-	local s = Instance.new("UIStroke")
-	s.Thickness = thickness
-	s.Color = Color3.new(0, 0, 0)
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = o
-end
-
-local function label(parent: Instance, size: UDim2, pos: UDim2, text: string, textSize: number, color: Color3): TextLabel
-	local t = Instance.new("TextLabel")
-	t.Size = size
-	t.Position = pos
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.Arcade
-	t.TextSize = textSize
-	t.TextColor3 = color
-	t.TextStrokeTransparency = 0.3
-	t.TextWrapped = true
-	t.Text = text
-	t.Parent = parent
-	return t
-end
-
-local function button(parent: Instance, size: UDim2, pos: UDim2, text: string, color: Color3, onClick: () -> ()): TextButton
-	local b = Instance.new("TextButton")
-	b.Size = size
-	b.Position = pos
-	b.BackgroundColor3 = color
-	b.BorderSizePixel = 0
-	b.Font = Enum.Font.Arcade
-	b.TextSize = 22
-	b.TextColor3 = WHITE
-	b.TextStrokeTransparency = 0.3
-	b.TextWrapped = true
-	b.Text = text
-	b.Parent = parent
-	outline(b, 3)
-	b.Activated:Connect(function()
-		Juice.punch(b, 0.85)
-		onClick()
-	end)
-	return b
-end
 
 ---------------------------------------------------------------- HUD
 local cashLabel = label(gui, UDim2.fromOffset(420, 40), UDim2.new(0.5, -210, 0, 8), "$0", 36, GREEN)
@@ -135,7 +81,14 @@ local function notice(text: string)
 	end)
 end
 local playReboot: () -> ()
-NoticeRemote.OnClientEvent:Connect(function(text: string, kind: string?)
+NoticeRemote.OnClientEvent:Connect(function(text: string, kind: string?, caught: any)
+	if kind == "catch" then
+		Extras.showCatches(text, caught)
+		return
+	elseif kind == "lucky" then
+		Extras.lucky(text, caught)
+		return
+	end
 	if kind == "reboot" then
 		playReboot()
 		return
@@ -226,114 +179,12 @@ local function drawBitIcon(bit: number)
 	end
 end
 local oddsLabel = label(shop, UDim2.new(1, -30, 0, 70), UDim2.fromOffset(15, 340), "", 17, WHITE)
-for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER }, { "AUTO THROW", Config.PASS_AUTO_THROW } } do
-	local name, id = pass[1] :: string, pass[2] :: number
-	if id ~= 0 then
-		button(shop, UDim2.fromOffset(200, 48), UDim2.fromOffset(15 + (i - 1) * 215, 420), name, BLUE, function()
-			MarketplaceService:PromptGamePassPurchase(player, id)
-		end)
-	end
-end
+button(shop, UDim2.fromOffset(200, 48), UDim2.fromOffset(230, 420), "ALL ODDS", BLUE, function()
+	Extras.showOdds()
+end)
 
-local indexPanel = panel("PIXEL INDEX")
-local indexTier = 1
-local indexDraw = 0
-local indexInfo = label(indexPanel, UDim2.new(1, -30, 0, 26), UDim2.fromOffset(15, 446), "", 18, WHITE)
-local indexOrder: { { number } } = {} -- creature ids of each zone
-for zone = 1, #Config.Zones do
-	indexOrder[zone] = {}
-	for id, sp in Sprites.List do
-		if sp.zone == zone then
-			table.insert(indexOrder[zone], id)
-		end
-	end
-end
 local aimZone = 0 -- the zone to throw into; 0 = as far as possible
 local setAim: (number) -> ()
-local ZONE_ROW = 152 -- height of one zone: its title and a line of creatures
-local grid = Instance.new("ScrollingFrame")
-grid.Size = UDim2.fromOffset(640, 340)
-grid.Position = UDim2.fromOffset(12, 100)
-grid.BackgroundTransparency = 1
-grid.BorderSizePixel = 0
-grid.ScrollBarThickness = 8
-grid.ScrollingDirection = Enum.ScrollingDirection.Y
-grid.CanvasSize = UDim2.fromOffset(0, #Config.Zones * ZONE_ROW)
-grid.Parent = indexPanel
-local function drawIndex()
-	local st = state
-	if not st then
-		return
-	end
-	indexDraw += 1
-	local mine = indexDraw
-	grid:ClearAllChildren()
-	local found, seen = Logic.zonesFound(st)
-	local reach = Logic.zoneAt(Logic.distance(st.power, 1))
-	for zone, ids in indexOrder do
-		local y, done = (zone - 1) * ZONE_ROW, found[zone] >= #ids
-		local bar = frame(grid, UDim2.fromOffset(622, 32), UDim2.fromOffset(0, y), if done then Color3.fromRGB(38, 92, 58) else PANEL)
-		local title = label(
-			bar, UDim2.new(1, -150, 1, 0), UDim2.fromOffset(10, 0),
-			Config.Zones[zone].name .. "  " .. found[zone] .. "/" .. #ids .. (if done then "  DONE  +" else "  find all: +") .. Config.INDEX_BONUS * 100 .. "%",
-			17, if done then GREEN else WHITE
-		)
-		title.TextXAlignment = Enum.TextXAlignment.Left
-		if zone <= reach then
-			local here = aimZone == zone
-			button(bar, UDim2.fromOffset(136, 26), UDim2.new(1, -139, 0, 3), if here then "AIMING HERE" else "THROW HERE", if here then PINK else BLUE, function()
-				setAim(if here then 0 else zone)
-				toggle(indexPanel)
-			end).TextSize = 14
-		end
-	end
-	task.spawn(function()
-		local drawn = 0
-		for zone, ids in indexOrder do
-			for i, id in ids do
-				local sp = Sprites.List[id]
-				local card = frame(grid, UDim2.fromOffset(98, 108), UDim2.fromOffset((i - 1) * 104.8, (zone - 1) * ZONE_ROW + 36), PANEL)
-				local cells, columns, rows
-				if st.index[Logic.key(id, indexTier)] then
-					cells, columns, rows = Sprites.cells(id, indexTier, true)
-				else
-					cells, columns, rows = Sprites.silhouette(id, indexTier)
-				end
-				local px = math.max(2, math.min(6, 70 // columns, 60 // rows))
-				local left, bottom = (98 - columns * px) // 2, 6 + (60 + rows * px) // 2
-				for _, cell in cells do
-					frame(
-						card, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
-						Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
-					)
-				end
-				-- Found at any bit depth counts for the zone, so the name shows on every tab.
-				label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if seen[id] then sp.name else "???", 13, if seen[id] then WHITE else PINK)
-				local count = st.inv[Logic.key(id, indexTier)] or 0
-				label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier) * Logic.bonus(st)) .. "/s\nown " .. count, 11, GREEN)
-				drawn += 1
-				if drawn % 4 == 0 then -- spread the work so phones do not stutter
-					task.wait()
-					if indexDraw ~= mine then
-						return -- another tab was opened
-					end
-				end
-			end
-		end
-	end)
-	local total = 0
-	for _ in st.index do
-		total += 1
-	end
-	indexInfo.Text = "Collected " .. total .. " / " .. #Sprites.List * #Config.Tiers .. "     Index bonus: +" .. math.floor((Logic.indexBonus(st) - 1) * 100 + 0.5) .. "% cash and Power"
-end
-for i, tier in Config.Tiers do
-	button(indexPanel, UDim2.fromOffset(82, 36), UDim2.fromOffset(15 + (i - 1) * 91, 54), tier.name, PixelModel.rgb(tier.color):Lerp(Color3.new(0, 0, 0), 0.35), function()
-		indexTier = i
-		Sfx.play("ping", i * 2 - 8, 0.5)
-		drawIndex()
-	end).TextSize = 18
-end
 
 ---------------------------------------------------------------- Reboot
 local rebootPanel = panel("REBOOT")
@@ -438,24 +289,23 @@ function playReboot()
 	screen:Destroy()
 end
 
-local shopButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
+local function openShop()
 	toggle(shop)
-end)
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -92), "INDEX", PINK, function()
-	drawIndex()
-	toggle(indexPanel)
-end)
-local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -28), "SELL", GREEN, function()
+end
+local shopButton = Ui.iconButton(gui, UDim2.new(0, 14, 0.5, -150), "shop", "SHOP", BLUE, openShop)
+local sellButton = Ui.iconButton(gui, UDim2.new(0, 104, 0.5, -60), "sell", "SELL", GREEN, function()
 	ActionRemote:FireServer("sell")
 end)
-sellButton.TextSize = 17
-local homeButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
+Ui.iconButton(gui, UDim2.new(0, 14, 0.5, -60), "fuse", "FUSE", Color3.fromRGB(110, 60, 200), function()
+	Extras.openFuse()
+end)
+local homeButton = Ui.iconButton(gui, UDim2.new(0, 14, 0.5, 30), "home", "HOME", PANEL, function()
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
 ---------------------------------------------------------------- Daily reward and quests
 local dailyPanel = panel("DAILY")
-local GREY = Color3.fromRGB(110, 110, 125)
+local GREY = Ui.GREY
 local days: { { box: Frame, title: TextLabel, prize: TextLabel } } = {}
 for i, reward in Config.Daily do
 	local box = frame(dailyPanel, UDim2.fromOffset(84, 92), UDim2.fromOffset(15 + (i - 1) * 91, 54), PANEL)
@@ -486,10 +336,9 @@ for i = 1, 3 do
 end
 local questFoot = label(dailyPanel, UDim2.new(1, -30, 0, 32), UDim2.fromOffset(15, 440), "", 16, WHITE)
 
-local dailyButton = button(gui, UDim2.fromOffset(120, 62), UDim2.new(1, -134, 0.5, 14), "DAILY", PANEL, function()
+local dailyButton = Ui.iconButton(gui, UDim2.new(1, -98, 0.5, -60), "daily", "DAILY", PANEL, function()
 	toggle(dailyPanel)
 end)
-dailyButton.TextSize = 18
 
 local function prizeText(st: Logic.State, reward: Config.Reward): string
 	local cash, power = Logic.rewardWorth(st, reward)
@@ -544,15 +393,14 @@ local function checkQuests(before: Logic.State, now: Logic.State)
 	end
 end
 
-local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
+local rebootButton = Ui.iconButton(gui, UDim2.new(0, 104, 0.5, 30), "reboot", "REBOOT", PANEL, function()
 	rebootSure = 0
 	ActionRemote:FireServer("autoOff") -- a Reboot can not start during a throw
 	drawReboot()
 	toggle(rebootPanel)
 end)
-rebootButton.TextSize = 20
 local soundButton: TextButton
-soundButton = button(gui, UDim2.fromOffset(120, 36), UDim2.new(0, 14, 0.5, 164), "SOUND: ON", PANEL, function()
+soundButton = button(gui, UDim2.fromOffset(174, 30), UDim2.new(0, 14, 0.5, 120), "SOUND: ON", PANEL, function()
 	soundButton.Text = Sfx.nextMode()
 	Sfx.play("click")
 end)
@@ -581,10 +429,11 @@ local function goal(st: Logic.State): string
 end
 
 local shownIncome = 0
+local friends = 0
 -- Celebrates a zone the moment its last creature is in the index.
 local function checkZones(before: Logic.State, now: Logic.State)
 	local old, new = Logic.zonesFound(before), Logic.zonesFound(now)
-	for zone, ids in indexOrder do
+	for zone, ids in Index.order do
 		if old[zone] < #ids and new[zone] >= #ids then
 			notice(string.upper(Config.Zones[zone].name) .. " COMPLETE!  +" .. Config.INDEX_BONUS * 100 .. "% CASH AND POWER FOREVER")
 			noticeLabel.TextColor3 = GREEN
@@ -627,7 +476,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.punch(infoLabel, 1.35)
 	end
 	shownIncome = income
-	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if Logic.bonus(st) > 1 then "    BONUS " .. Logic.times(Logic.bonus(st)) else "")
+	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if Logic.bonus(st) > 1 then "    BONUS " .. Logic.times(Logic.bonus(st)) else "") .. (if friends > 0 then "    FRIENDS +" .. friends * Config.FRIEND_BONUS * 100 .. "%" else "")
 	local wasReady = rebootButton.BackgroundColor3 == PINK
 	local ready = st.power >= Logic.rebootPower(st)
 	rebootButton.BackgroundColor3 = if ready then PINK else PANEL
@@ -661,9 +510,15 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.burst(at, { YELLOW, Color3.fromRGB(255, 90, 60) }, 5, 20, 0.5, true)
 		Sfx.play("ping", -12, 0.35)
 	end
+	if previous and st.level > previous.level and gained > 0 then
+		notice("LEVEL " .. st.level .. "!  BONUS POWER +" .. Logic.short(math.max(1, math.floor(Logic.trainGain(st) * Logic.xpNeed(previous.level) * 0.2))))
+		noticeLabel.TextColor3 = YELLOW
+		Juice.punch(noticeLabel, 1.5)
+		Sfx.jingle({ 0, 4, 7, 12 }, 0.06, 0.7)
+	end
 	goalLabel.Text = if learning(st) then "" else goal(st) -- the tutorial has its own box there
 	local value, count = Logic.sellValue(st)
-	sellButton.Text = if count > 0 then "SELL " .. count .. "\n$" .. Logic.short(value) else "SELL"
+	sellButton.Text = if count > 0 then "SELL " .. Logic.short(count) .. "\n$" .. Logic.short(value) else "SELL"
 
 	local bit, nextBit = Config.Bits[st.bit], Config.Bits[st.bit + 1]
 	drawBitIcon(if nextBit then st.bit + 1 else st.bit)
@@ -671,7 +526,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 	rows.bit.sub.Text = if nextBit then "Luck x" .. bit.luck .. " > x" .. nextBit.luck else "Luck x" .. bit.luck
 	local trainer, nextTrainer = Config.Trainers[st.trainer], Config.Trainers[st.trainer + 1]
 	rows.trainer.title.Text = if nextTrainer then nextTrainer.name else trainer.name .. " (MAX)"
-	local bonus = Logic.bonus(st)
+	local bonus = Logic.bonus(st) * Logic.finishBonus(st)
 	local gain = "Power +" .. Logic.short(trainer.gain * bonus) .. "/s"
 	rows.trainer.sub.Text = if nextTrainer then gain .. " > +" .. Logic.short(nextTrainer.gain * bonus) .. "/s" else gain
 	rows.slots.title.Text = "Bigger Rack"
@@ -682,21 +537,25 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		row.buy.BackgroundColor3 = if cost and st.cash >= cost then GREEN else Color3.fromRGB(110, 110, 125)
 	end
 	local parts = {}
-	for i, chance in Logic.odds(bit.luck) do
+	for i, chance in Logic.odds(bit.luck, Extras.luck()) do
 		table.insert(parts, Config.Tiers[i].name .. " " .. string.format("%.3g", chance * 100) .. "%")
 	end
-	oddsLabel.Text = "Your odds:  " .. table.concat(parts, "   ")
+	oddsLabel.Text = "Odds of a BAD throw (better throws are luckier):  " .. table.concat(parts, "   ")
 end
 
 -- The server counts a new pixel as soon as it is thrown. Cash and the index would give it
 -- away mid-air, so the latest state is kept here until the reveal is over.
-local waiting: { st: Logic.State, income: number, plot: number }? = nil
+local waiting: { st: Logic.State, income: number, plot: number, info: Extras.Info }? = nil
 local setAuto: (boolean, boolean) -> ()
-StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number, owns: boolean, auto: boolean)
-	setAuto(owns, auto)
+StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number, info: Extras.Info)
+	setAuto(info.passes.auto == true, info.auto)
+	friends = info.friends
 	if revealing then
-		waiting = { st = st, income = income, plot = plot }
+		waiting = { st = st, income = income, plot = plot, info = info }
 	else
+		Extras.update(st, info, plot)
+		Index.update(st)
+		Pixels.update(st)
 		applyState(st, income, plot)
 	end
 end)
@@ -706,19 +565,33 @@ local function setRevealing(on: boolean)
 	local latest = waiting
 	if not on and latest then
 		waiting = nil
+		Extras.update(latest.st, latest.info, latest.plot)
+		Index.update(latest.st)
+		Pixels.update(latest.st)
 		applyState(latest.st, latest.income, latest.plot)
 	end
 end
 
 ---------------------------------------------------------------- Timing meter
-local meter = frame(gui, UDim2.fromOffset(440, 34), UDim2.new(0.5, -220, 1, -150), Color3.fromRGB(220, 60, 70))
-outline(meter, 4)
-frame(meter, UDim2.fromScale(0.5, 1), UDim2.fromScale(0.25, 0), YELLOW)
--- The green part is exactly the PERFECT window.
-local perfectWidth = 1 - Config.PERFECT
-frame(meter, UDim2.fromScale(perfectWidth, 1), UDim2.fromScale(0.5 - perfectWidth / 2, 0), GREEN)
-local marker = frame(meter, UDim2.new(0, 8, 1, 16), UDim2.new(0, -4, 0, -8), WHITE)
-outline(marker, 2)
+-- It stands upright: the higher the marker, the better the throw. Its colours are exactly Config.Grades.
+local METER = 330
+local meter = frame(gui, UDim2.fromOffset(64, METER), UDim2.new(0.5, 110, 0.5, -190), DARK)
+outline(meter, 5)
+for i, grade in Config.Grades do
+	local top = if Config.Grades[i + 1] then Config.Grades[i + 1].from else 1
+	local color = PixelModel.rgb(grade.color)
+	local part = frame(meter, UDim2.fromScale(1, top - grade.from), UDim2.fromScale(0, 1 - top), color)
+	local shade = Instance.new("UIGradient")
+	shade.Color = ColorSequence.new(WHITE, Color3.fromRGB(190, 190, 190))
+	shade.Rotation = 90
+	shade.Parent = part
+	label(meter, UDim2.fromOffset(150, 30), UDim2.new(0, -160, 1 - (top + grade.from) / 2, -15), grade.name, 26, color).TextXAlignment = Enum.TextXAlignment.Right
+end
+local marker = frame(meter, UDim2.new(1, 24, 0, 10), UDim2.new(0, -12, 1, -5), WHITE)
+marker.ZIndex = 3
+outline(marker, 3)
+local meterLuck = label(marker, UDim2.fromOffset(150, 30), UDim2.new(1, 10, 0.5, -15), "", 22, WHITE)
+meterLuck.TextXAlignment = Enum.TextXAlignment.Left
 meter.Visible = false
 
 local aiming = false
@@ -745,6 +618,7 @@ local function pressThrow()
 		aiming = true
 		aimStart = os.clock()
 		meter.Visible = true
+		Extras.setAiming(true)
 		Juice.punch(meter, 0.7)
 		Sfx.play("click")
 		throwButton.Text = "STOP!"
@@ -757,6 +631,7 @@ local function pressThrow()
 	else
 		aiming = false
 		meter.Visible = false
+		Extras.setAiming(false)
 		throwButton.Text = "THROW"
 		lockedUntil = os.clock() + 1 -- extended when the server answers
 		local sentAt = os.clock()
@@ -766,7 +641,7 @@ local function pressThrow()
 				ThrowAnim.relax(character)
 			end
 		end)
-		ThrowRemote:FireServer(1 - math.abs(markerPosition() - 0.5) * 2, aimZone)
+		ThrowRemote:FireServer(markerPosition(), aimZone)
 	end
 end
 throwButton = button(gui, UDim2.fromOffset(240, 76), UDim2.new(0.5, -120, 1, -96), "THROW", PINK, pressThrow)
@@ -782,20 +657,25 @@ local autoButton = button(gui, UDim2.fromOffset(210, 54), UDim2.new(0.5, -346, 1
 	if autoOwned then
 		ActionRemote:FireServer(if autoOn then "autoOff" else "autoOn")
 	else
-		MarketplaceService:PromptGamePassPurchase(player, Config.PASS_AUTO_THROW)
+		local id = Extras.forSale("auto")
+		if id then
+			MarketplaceService:PromptGamePassPurchase(player, id)
+		end
 	end
 end)
 autoButton.TextSize = 18
-autoButton.Visible = Config.PASS_AUTO_THROW ~= 0
+autoButton.Visible = false
 function setAuto(owned: boolean, on: boolean)
 	if on and aiming then -- drop a throw that was being timed by hand
 		aiming = false
 		meter.Visible = false
+		Extras.setAiming(false)
 	end
 	if on ~= autoOn or owned ~= autoOwned then
 		Juice.punch(autoButton, 1.2)
 	end
 	autoOwned, autoOn = owned, on
+	autoButton.Visible = owned or Extras.forSale("auto") ~= nil
 	autoButton.Text = if not owned then "AUTO THROW\nGET THE PASS" elseif on then "AUTO: ON" else "AUTO: OFF"
 	autoButton.BackgroundColor3 = if not owned then BLUE elseif on then GREEN else PANEL
 	if not aiming then
@@ -827,7 +707,7 @@ fxFolder.Parent = workspace
 
 type Fx = {
 	plot: number, bit: number, studs: number, sideways: number, flight: number,
-	species: number, tier: number, isNew: boolean, perfect: boolean, zone: number,
+	catch: Logic.Catch, second: Logic.Catch?, luck: number, perfect: boolean, zone: number,
 }
 
 local BASE_FOV = 70
@@ -848,13 +728,53 @@ end
 -- Creatures are drawn at this many studs per pixel in the reveal, so they grow as they evolve.
 local REVEAL_PIXEL = 0.8
 -- Camera close enough to fill the view, far enough to fit wings and crowns.
-local function revealShot(focus: Vector3, columns: number, rows: number): CFrame
-	local distance = 9 + math.max(columns * 0.55, rows) * REVEAL_PIXEL * 1.1
+local function revealShot(focus: Vector3, columns: number, rows: number, scale: number?): CFrame
+	local distance = 9 + math.max(columns * 0.55, rows) * REVEAL_PIXEL * 1.1 * (scale or 1)
 	return CFrame.lookAt(focus + Vector3.new(0, 3, -distance), focus + Vector3.new(0, 1.5, 0))
 end
 
 local function zoneColors(zone: number): { Color3 }
 	return { PixelModel.rgb(Config.Zones[zone].ground), PixelModel.rgb(Config.Zones[zone].accent) }
+end
+
+---------------------------------------------------------------- Luck counter and result card
+local luckCard = frame(gui, UDim2.fromOffset(210, 62), UDim2.new(0.5, -105, 0, 72), DARK)
+luckCard.Visible = false
+outline(luckCard, 3, YELLOW)
+local luckText = label(luckCard, UDim2.new(1, 0, 0, 34), UDim2.fromOffset(0, 2), "", 32, WHITE)
+label(luckCard, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 34), "LUCK", 14, WHITE)
+local luckBar = frame(luckCard, UDim2.new(1, -20, 0, 6), UDim2.fromOffset(10, 51), PANEL)
+local luckFill = frame(luckBar, UDim2.fromScale(0, 1), UDim2.new(), YELLOW)
+local function showLuck(luck: number)
+	luckText.Text = string.format("%.2fX", luck)
+	luckText.TextColor3 = WHITE:Lerp(YELLOW, math.min((luck - 1) / 1.5, 1))
+	luckFill.Size = UDim2.fromScale(math.clamp((luck - 1) / 4, 0.02, 1), 1)
+end
+
+local chanceCard = frame(gui, UDim2.fromOffset(440, 84), UDim2.new(0.5, -220, 1, -200), DARK)
+chanceCard.Visible = false
+outline(chanceCard, 4, YELLOW)
+local chanceTitle = label(chanceCard, UDim2.new(1, 0, 0, 26), UDim2.fromOffset(0, 5), "", 20, YELLOW)
+local chanceText = label(chanceCard, UDim2.new(1, 0, 0, 44), UDim2.fromOffset(0, 32), "", 38, WHITE)
+local newTag = label(chanceCard, UDim2.fromOffset(96, 36), UDim2.new(1, -60, 0, -22), "NEW!", 26, WHITE)
+newTag.BackgroundTransparency = 0
+newTag.BackgroundColor3 = Color3.fromRGB(245, 150, 30)
+newTag.Rotation = 9
+outline(newTag, 3)
+local LUCK_WORDS = { { 1e6, "MYTHIC LUCK!!" }, { 1e5, "LEGENDARY LUCK!!" }, { 1e4, "EPIC LUCK!" }, { 1e3, "RARE LUCK!" }, { 0, "NICE CATCH" } }
+local function showChance(c: Logic.Catch, color: Color3)
+	local one = math.max(1, math.floor(1 / c.chance + 0.5))
+	for _, word in LUCK_WORDS do
+		if one >= word[1] :: number then
+			chanceTitle.Text = word[2] :: string
+			break
+		end
+	end
+	chanceText.Text = "1 IN " .. Extras.commas(one)
+	chanceText.TextColor3 = color
+	newTag.Visible = c.isNew
+	chanceCard.Visible = true
+	Juice.punch(chanceCard, 0.5)
 end
 
 -- Hides the Bit in the thrower's hand while it is in the air.
@@ -936,6 +856,7 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 			-- It holds on the thrower for a moment first, so the follow-through is seen.
 			local blend = math.clamp((age - 0.2) / 0.55, 0, 1)
 			shot = cameraFrom:Lerp(chase, blend * blend * (3 - 2 * blend))
+			showLuck(1 + (fx.luck - 1) * t)
 			camera.FieldOfView = BASE_FOV + 18 * math.sin(t * math.pi) -- feels faster mid-flight
 			local zone = Logic.zoneAt(math.max(at.Z, 0))
 			if zone > lastZone then -- each new zone is one note higher
@@ -952,6 +873,10 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 		RunService.RenderStepped:Wait()
 	end
 	flight.finish()
+	if mine then
+		luckCard.Visible = false
+	end
+	Juice.crater(to, zoneColors(fx.zone)[1], 2.6 + Logic.revealTime(fx.catch.tier))
 	Juice.burst(to + Vector3.yAxis, colors, if mine then 14 else 4, 26, 1, true)
 	Juice.burst(to + Vector3.yAxis, zoneColors(fx.zone), if mine then 26 else 8, 34, 1.4, false)
 	Juice.shockwave(to, colors[1], if fx.perfect then 44 else 28)
@@ -996,8 +921,12 @@ local function playThrow(who: Player, fx: Fx)
 	local mine = who == player
 	local character = who.Character
 	local to = Layout.landing(fx.plot, fx.studs, fx.sideways)
-	local reveal = Logic.revealTime(fx.tier)
+	local caught = fx.catch
+	local mutated = caught.size + caught.finish > 0
+	local reveal = Logic.revealTime(caught.tier, mutated)
 	if mine then
+		Extras.offerReroll(false)
+		Extras.hidePopup()
 		setRevealing(true)
 		lockedUntil = os.clock() + Config.WINDUP_SECONDS + fx.flight + reveal
 		streak = if fx.perfect then streak + 1 else 0
@@ -1027,12 +956,16 @@ local function playThrow(who: Player, fx: Fx)
 		Juice.shake(if fx.perfect then 0.8 else 0.4)
 		Sfx.play("whoosh", if fx.perfect then 3 else 0)
 	end
+	if mine then
+		showLuck(1)
+		luckCard.Visible = true
+	end
 	fly(fx, from, to, mine)
 	local revealStart = os.clock()
 
 	-- Loose pixels fly together into the creature, in 1-Bit graphics.
 	local facing = CFrame.lookAt(to, to - Vector3.zAxis)
-	local model = PixelModel.build(fx.species, 1, facing, REVEAL_PIXEL, false)
+	local model = PixelModel.build(caught.species, 1, facing, REVEAL_PIXEL, false)
 	local rng = Random.new()
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") then
@@ -1059,9 +992,9 @@ local function playThrow(who: Player, fx: Fx)
 	task.wait(0.8)
 
 	-- The creature evolves tier by tier, changing shape, until it reaches its real rarity.
-	local step = Logic.climbStep(fx.tier)
+	local step = Logic.climbStep(caught.tier)
 	if mine then
-		if fx.tier >= 5 then
+		if caught.tier >= 5 then
 			Sfx.duck(reveal)
 		end
 		revealTop.Text = Config.Tiers[1].name
@@ -1069,15 +1002,15 @@ local function playThrow(who: Player, fx: Fx)
 		Juice.punch(revealTop, 1.3)
 		Sfx.play("ping", -7)
 	end
-	for t = 2, fx.tier do
+	for t = 2, caught.tier do
 		task.wait(step)
 		model:Destroy()
-		model = PixelModel.build(fx.species, t, facing, REVEAL_PIXEL, true)
+		model = PixelModel.build(caught.species, t, facing, REVEAL_PIXEL, true)
 		model.Parent = fxFolder
 		task.spawn(Juice.popModel, model)
 		if mine then
 			local color = PixelModel.rgb(Config.Tiers[t].color)
-			local _, columns, rows = Sprites.cells(fx.species, t, true)
+			local _, columns, rows = Sprites.cells(caught.species, t, true)
 			focus = to + Vector3.new(0, rows * REVEAL_PIXEL / 2 + 1, 0)
 			revealTop.Text = Config.Tiers[t].name
 			revealTop.TextColor3 = color
@@ -1090,49 +1023,105 @@ local function playThrow(who: Player, fx: Fx)
 		end
 	end
 
+	-- A mutation comes last: the creature flashes and grows or changes colour.
+	local scale = if caught.size > 0 then Config.Sizes[caught.size].scale else 1
+	local special = Config.Finishes[caught.finish] or Config.Sizes[caught.size]
+	local _, wide, tall = Sprites.cells(caught.species, caught.tier, true)
+	if special then
+		task.wait(0.4)
+		model:Destroy()
+		model = PixelModel.build(caught.species, caught.tier, facing, REVEAL_PIXEL * scale, true, caught.finish)
+		model.Parent = fxFolder
+		task.spawn(Juice.popModel, model)
+		local color = PixelModel.rgb(special.color)
+		focus = to + Vector3.new(0, tall * REVEAL_PIXEL * scale / 2 + 1, 0)
+		Juice.shockwave(to, color, 50)
+		Juice.burst(focus, { color, WHITE }, if mine then 24 else 8, 30, 1, true)
+		if mine then
+			revealTop.Text = Logic.mutationName(caught.size, caught.finish) .. "!"
+			revealTop.TextColor3 = color
+			Juice.punch(revealTop, 1.8)
+			Juice.shake(1)
+			Juice.flash(gui, color, 0.3)
+			Sfx.play("bass")
+			Sfx.jingle({ 7, 12, 16, 19 }, 0.07)
+			shot = revealShot(focus, wide, tall, scale)
+		end
+		task.wait(0.4)
+	end
+	-- DOUBLE THROW: the other one appears next to it.
+	local other, otherModel = fx.second, nil :: Model?
+	if other then
+		local big = if other.size > 0 then Config.Sizes[other.size].scale else 1
+		local _, columns = Sprites.cells(other.species, other.tier, true)
+		local apart = (wide * scale + columns * big) * REVEAL_PIXEL / 2 + 1.5
+		local pair = PixelModel.build(other.species, other.tier, facing * CFrame.new(apart, 0, 0), REVEAL_PIXEL * big, true, other.finish)
+		pair.Parent = fxFolder
+		task.spawn(Juice.popModel, pair)
+		otherModel = pair
+		if mine then
+			focus += facing.RightVector * apart / 2
+			shot = revealShot(focus, wide * scale + columns * big + 4, tall, math.max(scale, 1))
+		end
+	end
+
 	-- Final result.
-	local tierColor = PixelModel.rgb(Config.Tiers[fx.tier].color)
+	local tierColor = PixelModel.rgb(Config.Tiers[caught.tier].color)
 	if mine then
 		task.wait(step)
-		revealTop.Text = Config.Tiers[fx.tier].name .. " " .. Sprites.List[fx.species].name
+		revealTop.Text = Config.Tiers[caught.tier].name .. " " .. Sprites.List[caught.species].name
 		revealSub.TextColor3 = WHITE
 		-- The state here is still the one from before the throw.
 		local st, progress = state, ""
 		if st then
 			local found, seen = Logic.zonesFound(st)
-			if not seen[fx.species] then
-				progress = "   " .. Config.Zones[fx.zone].name .. " " .. found[fx.zone] + 1 .. "/" .. #indexOrder[fx.zone]
+			if not seen[caught.species] then
+				progress = "   " .. Config.Zones[fx.zone].name .. " " .. found[fx.zone] + 1 .. "/" .. #Index.order[fx.zone]
 			end
 		end
-		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier) * (if st then Logic.bonus(st) else 1)) .. "/s" .. progress
+		local bonus = if st then Logic.bonus(st) else 1
+		local mutation = Logic.mutationName(caught.size, caught.finish)
+		revealTop.TextColor3 = tierColor
+		revealSub.Text = (if mutation ~= "" then mutation .. "   " else "") .. "$" .. Logic.short(Logic.incomeOf(caught.species, caught.tier, caught.size, caught.finish) * bonus) .. "/s" .. progress
+		if other then
+			local too = Logic.mutationName(other.size, other.finish)
+			revealSub.Text ..= "\n+ " .. (if too ~= "" then too .. " " else "") .. Config.Tiers[other.tier].name .. " " .. Sprites.List[other.species].name
+				.. " $" .. Logic.short(Logic.incomeOf(other.species, other.tier, other.size, other.finish) * bonus) .. "/s"
+		end
+		showChance(caught, tierColor)
 		Juice.punch(revealTop, 1.4)
 		Juice.punch(revealSub, 1.6)
 		Sfx.play("pop")
-		local confetti = { tierColor, WHITE, PixelModel.rgb(Sprites.List[fx.species].a), PixelModel.rgb(Sprites.List[fx.species].b) }
-		Juice.burst(focus, confetti, 6 + fx.tier * 12, 24 + fx.tier * 4, 0.9, fx.tier >= 5)
-		if fx.isNew then
+		local confetti = { tierColor, WHITE, PixelModel.rgb(Sprites.List[caught.species].a), PixelModel.rgb(Sprites.List[caught.species].b) }
+		Juice.burst(focus, confetti, 6 + caught.tier * 12, 24 + caught.tier * 4, 0.9, caught.tier >= 5)
+		if caught.isNew then
 			Sfx.jingle({ 5, 9, 12 }, 0.08, 0.8)
 		end
-		if fx.tier >= 4 then
-			Juice.flash(gui, tierColor, 0.15 + fx.tier * 0.07)
+		if caught.tier >= 4 then
+			Juice.flash(gui, tierColor, 0.15 + caught.tier * 0.07)
 		end
-		if fx.tier >= 5 then
+		if caught.tier >= 5 then
 			Sfx.play("bass")
-			Juice.shake(fx.tier * 0.4)
+			Juice.shake(caught.tier * 0.4)
 		end
-		if fx.tier >= 6 then
+		if caught.tier >= 6 then
 			Sfx.play("victory")
 			Sfx.jingle({ 5, 5, 9, 12, 9, 12, 17 }, 0.11)
 		end
 	end
-	if fx.tier >= 6 then -- everyone on the server can see the light
+	if caught.tier >= 6 then -- everyone on the server can see the light
 		Juice.beam(to, tierColor, 2)
 	end
 	task.wait(math.max(0.3, reveal - (os.clock() - revealStart)))
 	Juice.burst(focus, { tierColor }, if mine then 10 else 3, 18, 0.7, true)
 	model:Destroy()
+	if otherModel then
+		otherModel:Destroy()
+	end
 	showHeld(character, true)
 	if mine then
+		chanceCard.Visible = false
+		Extras.offerReroll(true)
 		Sfx.play("sweep")
 		revealTop.Text = ""
 		revealSub.Text = ""
@@ -1182,11 +1171,14 @@ local rainbowAt = 0
 RunService.RenderStepped:Connect(function(dt)
 	if aiming then
 		local position = markerPosition()
-		marker.Position = UDim2.new(position, -4, 0, -8)
+		marker.Position = UDim2.new(0, -12, 1 - position, -5)
+		meterLuck.Text = string.format("%.2fx LUCK", Extras.luck() * Config.Grades[Logic.grade(position)].luck)
 		local side = position > 0.5
-		if side ~= lastSide then -- a tick as it crosses the middle, so you can time it by ear
+		if side ~= lastSide then -- a tick on the way up, so you can time it by ear
 			lastSide = side
-			Sfx.play("ping", 7, 0.5)
+			if side then
+				Sfx.play("ping", 7, 0.5)
+			end
 		end
 	end
 	throwButton.BackgroundColor3 = if os.clock() < lockedUntil and not autoOn then Color3.fromRGB(110, 110, 125) else PINK
@@ -1217,6 +1209,60 @@ RunService:BindToRenderStep("ThrowCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 end)
 
+---------------------------------------------------------------- Overclock: level bar and exercise
+local levelBar = frame(gui, UDim2.fromOffset(460, 34), UDim2.new(0.5, -230, 1, -144), DARK)
+levelBar.Visible = false
+outline(levelBar, 4)
+local levelFill = frame(levelBar, UDim2.fromScale(0, 1), UDim2.new(), BLUE)
+local levelText = label(levelBar, UDim2.new(1, -24, 1, 0), UDim2.fromOffset(12, 0), "", 19, YELLOW)
+levelText.ZIndex = 2
+levelText.TextXAlignment = Enum.TextXAlignment.Left
+local training = false
+local trainedAt, trainedXp = 0, -1
+RunService.Heartbeat:Connect(function()
+	local character, st = player.Character, state
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local on = false
+	if character and st and root and root:IsA("BasePart") and myPlot > 0 then
+		local offset = root.Position - Layout.trainPad(myPlot)
+		on = Vector3.new(offset.X, 0, offset.Z).Magnitude < 8 and not aiming and not revealing and os.clock() >= lockedUntil
+	end
+	if on ~= training and character then
+		training = on
+		if on then
+			ThrowAnim.train(character)
+		elseif not aiming and not revealing then
+			ThrowAnim.relax(character)
+		end
+	end
+	levelBar.Visible = on
+	if on and st then
+		if st.xp ~= trainedXp then
+			trainedXp, trainedAt = st.xp, os.clock()
+		end
+		local need = Logic.xpNeed(st.level)
+		local xp = math.min(st.xp + math.min(os.clock() - trainedAt, 1), need) -- fills smoothly between updates
+		levelFill.Size = UDim2.fromScale(xp / need, 1)
+		levelText.Text = "OVERCLOCK LEVEL " .. st.level .. "     " .. math.floor(xp) .. "/" .. need
+	end
+end)
+
+local shell: Extras.Shell = {
+	gui = gui, panel = panel, toggle = toggle, notice = notice, openShop = openShop,
+	busy = function()
+		return revealing
+	end,
+}
+Extras.start(shell)
+Index.start(shell, {
+	get = function()
+		return aimZone
+	end,
+	set = function(zone)
+		setAim(zone)
+	end,
+})
+Pixels.start(shell)
 Tutorial.start(gui, {
 	throw = throwButton, meter = meter, shop = shopButton, home = homeButton, buy = rows.trainer.buy,
 }, function(): Tutorial.View

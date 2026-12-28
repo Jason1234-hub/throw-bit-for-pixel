@@ -132,4 +132,110 @@ for t = 1, 7 do -- the animation must fit inside the time the server allows
 	local used = 0.8 + t * Logic.climbStep(t)
 	assert(Logic.revealTime(t) - used >= 1, "reveal too short for tier " .. t)
 end
+-- mutations: keys, odds, income, old saves
+assert(Logic.key(3, 2) == "3:2" and Logic.key(3, 2, 0, 0) == "3:2" and Logic.key(3, 2, 1, 0) == "3:2:1:0")
+do local a, b, c, d = Logic.parseKey("3:2:4:1"); assert(a == 3 and b == 2 and c == 4 and d == 1); assert(not Logic.parseKey("3:2:9:1") and not Logic.parseKey("3:2:1")) end
+for _, boost in { 1, 2.5, 11 } do
+	for _, list in { Config.Sizes, Config.Finishes } do
+		local s, odds = 0, Logic.mutationOdds(list, boost); for i = 0, #list do s += odds[i]; assert((odds[i] > 0) == not (list[i] and list[i].storm)) end
+		assert(math.abs(s - 1) < 1e-9)
+		s, odds = 0, Logic.mutationOdds(list, boost, true); for i = 0, #list do s += odds[i]; assert(odds[i] > 0) end
+		assert(math.abs(s - 1) < 1e-9)
+	end
+	local s = 0; for i, o in Logic.odds(1.5, boost) do s += o; assert(i == 7 or i < 4 or o >= Logic.odds(1.5, 1)[i]) end; assert(math.abs(s - 1) < 1e-9)
+end
+do -- the odds window tells the truth: rolls match the shown numbers, and "1 in N" is the real chance
+	local m, tiers, sizes, combos = 120000, {}, {}, {}
+	for _ = 1, m do
+		local sp, t, c = Logic.roll(math.random, 2, 1.24, 1, 3); local z, f = Logic.mutate(math.random, 3)
+		tiers[t] = (tiers[t] or 0) + 1; sizes[z] = (sizes[z] or 0) + 1
+		local k = sp .. ":" .. t; combos[k] = combos[k] or { 0, c }; combos[k][1] += 1; assert(math.abs(combos[k][2] - c) < 1e-12)
+	end
+	for t, o in Logic.odds(1.24, 3) do assert(math.abs((tiers[t] or 0) / m - o) < 0.007, "tier " .. t) end
+	local zo = Logic.mutationOdds(Config.Sizes, 3); for z = 0, 4 do assert(math.abs((sizes[z] or 0) / m - zo[z]) < 0.007, "size " .. z) end
+	local total = 0; for _, c in combos do assert(math.abs(c[1] / m - c[2]) < 0.007); total += c[2] end; assert(total < 1 + 1e-9)
+	local _, t, c = Logic.roll(function() return 0 end, 1, 1, 4); assert(t == 4 and c > 0.3) -- a guaranteed tier is not shown as rare
+end
+local mu = Logic.newState(); Logic.add(mu, 1, 2, 2, 1)
+assert(mu.index["1:2"] and Logic.owned(mu, 1, 2) == 1 and math.abs(Logic.income(mu) / Logic.incomeOf(1, 2) - 2.5 * 1.5) < 1e-9)
+assert(Logic.sanitize(mu).inv["1:2:2:1"] == 1 and Logic.sanitize(mu).index["1:2"] and Logic.mutationName(2, 1) == "MEGA GOLD")
+-- fuse: three equal ones, mutation kept, never more than owned
+local fu = Logic.newState(); for _ = 1, 4 do Logic.add(fu, 2, 3, 0, 2) end; Logic.add(fu, 5, 7); fu.inv["5:7"] = 9; Logic.add(fu, 1, 1)
+assert(#Logic.fusable(fu) == 1)
+local got = Logic.fuse(fu, "2:3:0:2"); assert(got and got.tier == 4 and got.finish == 2 and fu.inv["2:4:0:2"] == 1 and fu.inv["2:3:0:2"] == 1)
+assert(not Logic.fuse(fu, "2:3:0:2") and not Logic.fuse(fu, "5:7") and not Logic.fuse(fu, "x") and not Logic.fuse(fu, "1:1") and fu.inv["5:7"] == 9)
+-- luck of a throw
+assert(Logic.grade(0) == 1 and Logic.grade(0.5) == 2 and Logic.grade(0.8) == 3 and Logic.grade(Config.PERFECT) == 4 and Logic.grade(1) == 4)
+assert(Logic.flightLuck(0, 1) == 1 and Logic.flightLuck(1, 8) > Logic.flightLuck(1, 1))
+-- overclock levels: a fifth extra, however it is split up
+local tr = Logic.newState(); for _ = 1, 1000 do Logic.train(tr, 1, 1) end
+assert(tr.level > 40 and tr.power - 10 > 1150 and tr.power - 10 <= 1200 + 1e-6, tostring(tr.power))
+-- chest
+local ch = Logic.newState(); assert(Logic.claimChest(ch, 5000) and not Logic.claimChest(ch, 5001) and Logic.claimChest(ch, 5000 + Config.CHEST_SECONDS))
+-- eggs: odds add up to exactly 1, only reached zones, results match
+for name, egg in Config.Eggs do local s = 0; for _, o in egg.odds do s += o end; assert(math.abs(s - 1) < 1e-9, name) end
+local eg, seenTier = Logic.newState(), {}; Logic.add(eg, 1, 1)
+for id, sp in Sprites.List do if sp.zone == 3 then Logic.add(eg, id, 1); break end end
+for _, id in Logic.eggSpecies(eg) do assert(Sprites.List[id].zone <= 3) end
+for _ = 1, 20000 do local c = Logic.hatch(eg, "prism", math.random); assert(c.finish == 4 and c.tier >= 3 and c.tier <= 6); seenTier[c.tier] = (seenTier[c.tier] or 0) + 1 end
+assert(math.abs(seenTier[3] / 20000 - 0.7) < 0.02 and Logic.hatch(eg, "pixel", function() return 1 - 1e-16 end).tier <= 7)
+-- re-roll: chances add up to 1, never worse, never makes extra pixels
+do local s = 0; for _, o in Logic.rerollOdds() do s += o.chance end; assert(math.abs(s - 1) < 1e-9) end
+for _ = 1, 500 do
+	local r = Logic.newState(); Logic.add(r, 4, 3, 2, 1); local was = Logic.income(r)
+	assert(Logic.reroll(r, math.random)); assert(Logic.income(r) >= was - 1e-9 and Logic.owned(r, 4, 3) == 1 and r.inv[r.last] == 1)
+end
+assert(not Logic.reroll(Logic.newState(), math.random))
+-- event
+assert((Logic.event(1800 * 7)) and not (Logic.event(1800 * 7 + 180)) and select(2, Logic.event(1800 * 7 + 180)) == 1620)
+-- store: unique keys, nothing on sale by accident, anything luck or cash related is marked random
+do local keys = {}; for _, group in { Config.Passes, Config.Products } do for _, item in group do
+	local k = (item.reward or item.egg or item.minutes) and "p" .. item.key or item.key; assert(not keys[k], k); keys[k] = true; assert(type(item.id) == "number")
+	if string.find(string.lower(item.name .. item.text), "luck") or item.egg or (item.reward and item.reward.cash > 0) then assert(item.random, item.key) end
+end end end
+local more = Logic.sanitize({ receipts = { "a", 5 }, level = -3, last = "1:9", chestAt = "x" }); assert(#more.receipts == 1 and more.level == 1 and more.last == "" and more.chestAt == 0)
+assert(Logic.revealTime(3, true) - Logic.revealTime(3) == 1)
+-- rack by hand
+do
+	local r = Logic.newState(); r.slots = 2 -- incomes rise with tier
+	for t = 1, 4 do Logic.add(r, 1, t) end
+	local function on() local o = {}; for _, e in Logic.pen(r) do table.insert(o, e.tier) end; return table.concat(o, ",") end
+	assert(on() == "4,3"); assert(Logic.pickUp(r, "1:4") and on() == "3,2" and not Logic.pickUp(r, "1:4") and not Logic.pickUp(r, "9:9"))
+	assert(Logic.place(r, "1:1") and on() == "3,1"); assert(Logic.place(r, "1:4") and on() == "4,1" and not r.bag["1:4"])
+	assert(not Logic.place(r, "1:2") and not Logic.place(r, "1:1") and not Logic.place(r, "x"), "full of chosen ones")
+	assert(Logic.pickUp(r, "1:1") and on() == "4,3" and not r.pins["1:1"])
+	local copy = Logic.sanitize(r); assert(copy.bag["1:1"] == 1 and copy.pins["1:4"] == 1)
+	local _, n = Logic.sellExtras(r); assert(n == 1 and r.inv["1:1"] == 1 and not r.inv["1:2"], "the bag is never sold with the spares")
+	local cash, price = r.cash, Logic.priceOf(r, "1:4"); assert(Logic.sellOne(r, "1:4") == price and r.cash == cash + price and not r.pins["1:4"] and not Logic.sellOne(r, "1:4"))
+	Logic.equipBest(r); assert(on() == "3,1" and not next(r.bag))
+	local bad = Logic.sanitize({ inv = { ["1:1"] = 2 }, bag = { ["1:1"] = 9, ["2:2"] = 1 }, pins = { ["1:1"] = 9 } }); assert(bad.bag["1:1"] == 2 and not bad.bag["2:2"] and not next(bad.pins))
+	-- random play never breaks the counts
+	for _ = 1, 60 do
+		local s = Logic.newState(); for _ = 1, 12 do Logic.add(s, math.random(2), math.random(3), 0, math.random(0, 1)) end
+		for _ = 1, 40 do
+			local key, what = Logic.key(math.random(2), math.random(3), 0, math.random(0, 1)), math.random(6)
+			if what == 1 then Logic.pickUp(s, key) elseif what == 2 then Logic.place(s, key) elseif what == 3 then Logic.sellOne(s, key) elseif what == 4 then Logic.fuse(s, key) elseif what == 5 then Logic.equipBest(s) else Logic.sellExtras(s) end
+			local use, pins = {}, 0; for _, e in Logic.pen(s) do use[e.key] = (use[e.key] or 0) + 1 end
+			assert(#Logic.pen(s) <= s.slots)
+			for k, c in s.pins do pins += c; assert((use[k] or 0) >= c) end; assert(pins <= s.slots)
+			for k, c in s.bag do use[k] = (use[k] or 0) + c end; for k, c in use do assert(c <= (s.inv[k] or 0), k) end
+		end
+	end
+end
+-- index rewards: once each, finishes counted apart, old saves get none for free
+do
+	local x = Logic.newState(); assert(Logic.add(x, 1, 2, 0, 1) and x.fresh["1:2"] and x.fresh["1*1"]); assert(not Logic.add(x, 1, 2, 3, 1)); assert(Logic.add(x, 1, 2, 0, 5))
+	assert(math.abs(Logic.finishBonus(x) - 1.02) < 1e-9)
+	local want = Logic.entryCash(x, "1:2"); local cash, n = Logic.claimIndex(x, "1:2"); assert(want > 0 and cash == want and n == 1 and x.cash == want)
+	assert(select(2, Logic.claimIndex(x, "1:2")) == 0 and select(2, Logic.claimIndex(x, "7:7")) == 0)
+	local again = Logic.sanitize(x); assert(again.special["1*5"] and not again.fresh["1:2"] and again.fresh["1*1"])
+	assert(select(2, Logic.claimIndex(x, "all")) == 2 and not next(x.fresh))
+	local old = Logic.sanitize({ inv = { ["1:2:0:1"] = 1 }, index = { ["2:2"] = true }, fresh = { ["3:3"] = true } }); assert(old.special["1*1"] and not next(old.fresh))
+	assert(not Logic.parseFinish("1*9") and not Logic.parseFinish("1:1"))
+	for zone = 1, 8 do local s, g = 0, 0; for id, sp in Sprites.List do if sp.zone == zone then for t = 1, 7 do s += Logic.entryChance(id .. ":" .. t, 1.3, 2, false) end; for f = 1, 5 do g += Logic.entryChance(id .. "*" .. f, 1, 2, true) end end end
+		assert(math.abs(s - 1) < 1e-9 and math.abs(g + Logic.mutationOdds(Config.Finishes, 2, true)[0] - 1) < 1e-9) end
+	assert(Logic.entryChance("1*5", 1, 1, false) == 0)
+	local storms = 0; for _ = 1, 20000 do local _, f = Logic.mutate(math.random, 1); assert(f ~= 5); _, f = Logic.mutate(math.random, 1, true); if f == 5 then storms += 1 end end; assert(math.abs(storms / 20000 - 0.01) < 0.004)
+	for _, o in Logic.rerollOdds() do assert(o.finish ~= 5 and o.chance > 0) end
+end
 print("logic tests passed")

@@ -146,6 +146,7 @@ return BitArt
 -- Every balance number lives here. Change values, press Play, done.
 local Config = {}
 
+export type Reward = { cash: number, power: number, lucky: number }
 export type Zone = { name: string, ground: { number }, accent: { number }, base: number }
 export type Tier = { name: string, weight: number, mult: number, color: { number } }
 export type Bit = { name: string, cost: number, luck: number, color: { number } }
@@ -170,11 +171,91 @@ Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 Config.Tutorial = { "First throw", "Overclocked", "Bought Desk Fan", "Overclocked again", "Second throw" }
 Config.TUTORIAL_POWER = { 15, 30 } -- Power that finishes the two Overclock steps; 30 is enough for the second zone
 
--- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
-Config.PASS_2X_CASH = 0
-Config.PASS_2X_POWER = 0
-Config.PASS_AUTO_THROW = 0
-Config.AUTO_ACCURACY = 0.8 -- how well auto throw throws; below PERFECT, so throwing by hand stays better
+-- How good a throw is, from the bottom of the meter to the top. luck multiplies the chance of rare pixels.
+Config.Grades = {
+	{ name = "BAD", from = 0, luck = 1, color = { 220, 60, 70 } },
+	{ name = "GOOD", from = 0.45, luck = 1.1, color = { 255, 210, 60 } },
+	{ name = "GREAT", from = 0.75, luck = 1.25, color = { 150, 225, 60 } },
+	{ name = "PERFECT", from = Config.PERFECT, luck = 1.5, color = { 80, 220, 110 } },
+}
+Config.ZONE_LUCK = 0.06 -- extra luck for every zone the Bit flies past
+Config.LUCK_TIER = 4 -- luck makes this bit depth and better (and all mutations) more likely
+
+-- Mutations: a pixel can be bigger, have a special finish, or both.
+export type Mutation = { name: string, chance: number, mult: number, scale: number, color: { number }, storm: boolean? }
+Config.Sizes = {
+	{ name = "KILO", chance = 0.1, mult = 1.5, scale = 1.2, color = { 255, 235, 170 } },
+	{ name = "MEGA", chance = 0.03, mult = 2.5, scale = 1.5, color = { 255, 190, 80 } },
+	{ name = "GIGA", chance = 0.006, mult = 5, scale = 1.9, color = { 255, 120, 60 } },
+	{ name = "TERA", chance = 0.0008, mult = 10, scale = 2.5, color = { 255, 60, 90 } },
+} :: { Mutation }
+Config.Finishes = {
+	{ name = "GOLD", chance = 0.05, mult = 1.5, scale = 1, color = { 255, 200, 40 } },
+	{ name = "EMERALD", chance = 0.015, mult = 2.5, scale = 1, color = { 40, 215, 110 } },
+	{ name = "RUBY", chance = 0.004, mult = 4, scale = 1, color = { 240, 40, 80 } },
+	{ name = "PRISM", chance = 0.0006, mult = 8, scale = 1, color = { 255, 120, 255 } },
+	{ name = "STORM", chance = 0.01, mult = 6, scale = 1, color = { 60, 220, 255 }, storm = true }, -- only during a Luck Storm
+} :: { Mutation }
+
+Config.FUSE_COUNT = 3 -- this many equal pixels become one of the next bit depth
+
+-- Index: every new entry can be claimed once for cash, worth this many seconds of that pixel's income.
+Config.INDEX_CASH_SECONDS = 60
+Config.FINISH_CASH_SECONDS = 240 -- the same for the first GOLD, EMERALD... of a creature, counted as a 4-Bit one
+Config.FINISH_POWER = 0.01 -- and each of those also gives +1% Power from Overclock, forever
+Config.LUCKY_CATCH = 1 / 10000 -- catches this unlikely are shown to the whole server
+
+Config.FRIEND_BONUS = 0.1 -- +10% cash for every friend in the same server
+Config.FRIEND_MAX = 5
+
+-- Luck Storm: the same moment on every server.
+Config.EVENT_EVERY = 1800
+Config.EVENT_SECONDS = 180
+
+---------------------------------------------------------------- Robux store
+-- Create these on the Creator Dashboard and paste the ids. 0 = hidden, so nothing shows until you want it to.
+-- random = true: it is, or changes, a paid random item. Roblox restricts those for some players, and the
+-- game hides them for those players. Cash is on that list because cash buys luck.
+export type Pass = { key: string, id: number, name: string, text: string, color: { number }, random: boolean? }
+Config.Passes = {
+	{ key = "auto", id = 0, name = "AUTO THROW", text = "Throws for you, and every throw is PERFECT", color = { 40, 130, 240 }, random = true },
+	{ key = "double", id = 0, name = "DOUBLE THROW", text = "Catch 2 pixels in one throw", color = { 210, 60, 170 }, random = true },
+	{ key = "fast", id = 0, name = "FASTER THROW", text = "Your Bits fly 25% faster", color = { 225, 70, 70 } },
+	{ key = "cash2", id = 0, name = "2x CASH", text = "Double cash from every pixel", color = { 40, 110, 230 } },
+	{ key = "power2", id = 0, name = "2x POWER", text = "Double Power from Overclock", color = { 120, 60, 230 } },
+	{ key = "luck15", id = 0, name = "+0.5 LUCK", text = "Adds 0.5 to your luck on every throw", color = { 50, 175, 90 }, random = true },
+	{ key = "luck3", id = 0, name = "+2 LUCK", text = "Adds 2 to your luck on every throw", color = { 215, 170, 30 }, random = true },
+	{ key = "vip", id = 0, name = "VIP", text = "1.5x cash, +0.5 luck, a crown and a chat tag", color = { 235, 150, 30 }, random = true },
+} :: { Pass }
+Config.AUTO_ACCURACY = 1
+Config.FAST_THROW = 1.25
+
+-- Packs are worth minutes of the player's own income or training, so they fit every stage.
+export type Product = {
+	key: string, id: number, name: string, text: string, color: { number }, random: boolean?,
+	reward: Reward?, minutes: number?, egg: string?, count: number?,
+}
+Config.Products = {
+	{ key = "luck10", id = 0, name = "SERVER LUCK 10 MIN", text = "+1 luck for everyone here", color = { 50, 175, 90 }, random = true, minutes = 10 },
+	{ key = "luck30", id = 0, name = "SERVER LUCK 30 MIN", text = "+1 luck for everyone here", color = { 50, 175, 90 }, random = true, minutes = 30 },
+	{ key = "luck60", id = 0, name = "SERVER LUCK 60 MIN", text = "+1 luck for everyone here", color = { 50, 175, 90 }, random = true, minutes = 60 },
+	{ key = "power1", id = 0, name = "SMALL POWER PACK", text = "10 minutes of Overclock", color = { 200, 50, 70 }, reward = { cash = 0, power = 10, lucky = 0 } },
+	{ key = "power2", id = 0, name = "POWER PACK", text = "30 minutes of Overclock", color = { 200, 50, 70 }, reward = { cash = 0, power = 30, lucky = 0 } },
+	{ key = "power3", id = 0, name = "BIG POWER PACK", text = "75 minutes of Overclock", color = { 200, 50, 70 }, reward = { cash = 0, power = 75, lucky = 0 } },
+	{ key = "cash1", id = 0, name = "SMALL CASH PACK", text = "30 minutes of your income", color = { 30, 150, 70 }, random = true, reward = { cash = 30, power = 0, lucky = 0 } },
+	{ key = "cash2", id = 0, name = "CASH PACK", text = "2 hours of your income", color = { 30, 150, 70 }, random = true, reward = { cash = 120, power = 0, lucky = 0 } },
+	{ key = "cash3", id = 0, name = "BIG CASH PACK", text = "8 hours of your income", color = { 30, 150, 70 }, random = true, reward = { cash = 480, power = 0, lucky = 0 } },
+	{ key = "pixel1", id = 0, name = "PIXEL EGG", text = "8-Bit or better", color = { 110, 60, 230 }, random = true, egg = "pixel", count = 1 },
+	{ key = "pixel3", id = 0, name = "3 PIXEL EGGS", text = "8-Bit or better", color = { 110, 60, 230 }, random = true, egg = "pixel", count = 3 },
+	{ key = "prism1", id = 0, name = "PRISM EGG", text = "Always a PRISM pixel (8x cash)", color = { 220, 70, 200 }, random = true, egg = "prism", count = 1 },
+	{ key = "prism3", id = 0, name = "3 PRISM EGGS", text = "Always a PRISM pixel (8x cash)", color = { 220, 70, 200 }, random = true, egg = "prism", count = 3 },
+	{ key = "reroll", id = 0, name = "RE-ROLL MUTATION", text = "", color = { 120, 60, 230 }, random = true },
+} :: { Product }
+-- Chance of each bit depth in an egg (index = tier). Creatures come from every zone the player has reached, all equally likely.
+Config.Eggs = {
+	pixel = { finish = 0, odds = { 0, 0, 0, 0.8, 0.17, 0.027, 0.003 } },
+	prism = { finish = 4, odds = { 0, 0, 0.7, 0.25, 0.045, 0.005, 0 } },
+} :: { [string]: { finish: number, odds: { number } } }
 
 -- Each zone needs about 10x the Throw Power of the previous one.
 Config.Zones = {
@@ -234,7 +315,6 @@ Config.INDEX_BONUS = 0.05 -- +5% cash and Power for every zone whose creatures a
 
 -- Rewards are minutes of the player's own income (cash) and training (power), so they fit every stage.
 -- lucky = the next throw is at least this tier.
-export type Reward = { cash: number, power: number, lucky: number }
 Config.Daily = { -- one per day in a row; missing a day starts again at the first
 	{ cash = 3, power = 1, lucky = 0 }, -- small, so a new player does not skip the first upgrades
 	{ cash = 15, power = 1, lucky = 0 },
@@ -253,6 +333,8 @@ Config.Quests = {
 	{ { kind = "tier4", goal = 1, text = "Find an 8-Bit pixel or better" }, { kind = "tier3", goal = 3, text = "Find 3 pixels of 4-Bit or better" } },
 } :: { { Quest } }
 Config.QUEST_REWARD = { cash = 10, power = 2, lucky = 0 } :: Reward
+Config.CHEST_SECONDS = 1800 -- the free chest refills after this long
+Config.CHEST_REWARD = { cash = 5, power = 1, lucky = 0 } :: Reward
 Config.QUEST_ALL_LUCKY = 4 -- claiming all three also gives a lucky throw of at least this tier
 
 return Config
@@ -522,6 +604,10 @@ function Layout.trainPad(plot: number): Vector3
 	return Vector3.new(Layout.laneX(plot) + 21, 0, -14)
 end
 
+function Layout.chest(plot: number): Vector3
+	return Vector3.new(Layout.laneX(plot) - 22, 0, -5.5)
+end
+
 -- Pixel size for a creature in the rack: small ones look small, big ones still fit their slot.
 function Layout.rackPixel(columns: number): number
 	return math.min(0.65, 8.4 / columns)
@@ -565,29 +651,71 @@ export type State = {
 	quests: { number }, -- progress of today's three; -1 = claimed
 	lucky: { number }, -- lucky throws waiting: the lowest tier of each, best one last
 	inv: { [string]: number }, -- "species:tier" -> how many you own
-	index: { [string]: boolean }, -- everything ever collected
+	bag: { [string]: number }, -- pixels taken off the rack by hand; never sold together with the spares
+	pins: { [string]: number }, -- pixels put on the rack by hand
+	index: { [string]: boolean }, -- everything ever collected, "species:tier"
+	special: { [string]: boolean }, -- every finish ever collected, "species*finish"
+	fresh: { [string]: boolean }, -- entries of both kinds whose reward is not claimed yet
+	level: number, -- Overclock level
+	xp: number, -- seconds of Overclock since the last level
+	chestAt: number, -- when the free chest is full again
+	last: string, -- the pixel a mutation re-roll works on
+	receipts: { string }, -- Robux purchases already handed out
 }
-export type Entry = { key: string, species: number, tier: number, income: number }
+export type Entry = { key: string, species: number, tier: number, size: number, finish: number, income: number }
+-- What one throw or egg gives. chance = how likely exactly this was.
+export type Catch = { species: number, tier: number, size: number, finish: number, chance: number, isNew: boolean }
 
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
 		throws = 0, lastSeen = 0, reboots = 0, tutorial = 0,
-		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, index = {},
+		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, bag = {}, pins = {}, index = {}, special = {}, fresh = {},
+		level = 1, xp = 0, chestAt = 0, last = "", receipts = {},
 	}
 end
 
-function Logic.key(species: number, tier: number): string
-	return species .. ":" .. tier
+-- "species:tier", or "species:tier:size:finish" for a mutated pixel (0 = none of that kind).
+function Logic.key(species: number, tier: number, size: number?, finish: number?): string
+	local plain = species .. ":" .. tier
+	return if (size or 0) > 0 or (finish or 0) > 0 then plain .. ":" .. (size or 0) .. ":" .. (finish or 0) else plain
 end
 
-function Logic.parseKey(key: string): (number?, number?)
-	local a, b = string.match(key, "^(%d+):(%d+)$")
-	local species, tier = tonumber(a), tonumber(b)
-	if species and tier and Sprites.List[species] and Config.Tiers[tier] then
-		return species, tier
+function Logic.parseKey(key: string): (number?, number?, number, number)
+	local a, b, c, d = string.match(key, "^(%d+):(%d+):(%d+):(%d+)$")
+	if not a then
+		a, b = string.match(key, "^(%d+):(%d+)$")
+	end
+	local species, tier, size, finish = tonumber(a), tonumber(b), tonumber(c) or 0, tonumber(d) or 0
+	if species and tier and Sprites.List[species] and Config.Tiers[tier] and size <= #Config.Sizes and finish <= #Config.Finishes then
+		return species, tier, size, finish
+	end
+	return nil, nil, 0, 0
+end
+
+-- Index entry of a finish: any size and bit depth counts.
+function Logic.finishKey(species: number, finish: number): string
+	return species .. "*" .. finish
+end
+function Logic.parseFinish(key: string): (number?, number?)
+	local a, b = string.match(key, "^(%d+)%*(%d+)$")
+	local species, finish = tonumber(a), tonumber(b)
+	if species and finish and Sprites.List[species] and Config.Finishes[finish] then
+		return species, finish
 	end
 	return nil, nil
+end
+
+-- "MEGA GOLD", or "" without a mutation.
+function Logic.mutationName(size: number, finish: number): string
+	local words = {}
+	if size > 0 then
+		table.insert(words, Config.Sizes[size].name)
+	end
+	if finish > 0 then
+		table.insert(words, Config.Finishes[finish].name)
+	end
+	return table.concat(words, " ")
 end
 
 -- Repairs saved data: fills in new fields and drops anything invalid.
@@ -619,6 +747,17 @@ function Logic.sanitize(raw: any): State
 	st.dailyDay = num("dailyDay", 0, 1e6, true)
 	st.streak = num("streak", 0, 1e6, true)
 	st.questDay = num("questDay", 0, 1e6, true)
+	st.level = num("level", 1, 1e6, true)
+	st.xp = num("xp", 0, 1e6, false)
+	st.chestAt = num("chestAt", 0, 1e12, true)
+	if type(raw.last) == "string" and Logic.parseKey(raw.last) then
+		st.last = raw.last
+	end
+	for _, id in (if type(raw.receipts) == "table" then raw.receipts else {}) :: any do
+		if type(id) == "string" then
+			table.insert(st.receipts, id)
+		end
+	end
 	for _, tier in (if type(raw.lucky) == "table" then raw.lucky else {}) :: any do
 		if type(tier) == "number" and Config.Tiers[tier] and #st.lucky < 50 then
 			table.insert(st.lucky, tier)
@@ -632,9 +771,15 @@ function Logic.sanitize(raw: any): State
 		end
 	end
 	for key, count in (if type(raw.inv) == "table" then raw.inv else {}) :: any do
-		if type(key) == "string" and Logic.parseKey(key) and type(count) == "number" and (count :: number) >= 1 then
-			st.inv[key] = math.floor(count)
-			st.index[key] = true
+		if type(key) == "string" and type(count) == "number" and (count :: number) >= 1 then
+			local species, tier, _, finish = Logic.parseKey(key)
+			if species and tier then
+				st.inv[key] = math.floor(count)
+				st.index[Logic.key(species, tier)] = true
+				if finish > 0 then
+					st.special[Logic.finishKey(species, finish)] = true
+				end
+			end
 		end
 	end
 	for key in (if type(raw.index) == "table" then raw.index else {}) :: any do
@@ -642,12 +787,32 @@ function Logic.sanitize(raw: any): State
 			st.index[key] = true
 		end
 	end
+	for key in (if type(raw.special) == "table" then raw.special else {}) :: any do
+		if type(key) == "string" and Logic.parseFinish(key) then
+			st.special[key] = true
+		end
+	end
+	for key in (if type(raw.fresh) == "table" then raw.fresh else {}) :: any do
+		if type(key) == "string" and (st.index[key] or st.special[key]) then
+			st.fresh[key] = true
+		end
+	end
+	for name, list in { bag = st.bag, pins = st.pins } do
+		for key, count in (if type(raw[name]) == "table" then raw[name] else {}) :: any do
+			if type(key) == "string" and type(count) == "number" and count >= 1 and st.inv[key] then
+				list[key] = math.floor(count)
+			end
+		end
+	end
+	Logic.tidy(st)
 	return st
 end
 
-function Logic.incomeOf(species: number, tier: number): number
+function Logic.incomeOf(species: number, tier: number, size: number?, finish: number?): number
 	local sp = Sprites.List[species]
+	local big, special = Config.Sizes[size or 0], Config.Finishes[finish or 0]
 	return Config.Zones[sp.zone].base * sp.mult * Config.Tiers[tier].mult
+		* (if big then big.mult else 1) * (if special then special.mult else 1)
 end
 
 -- Distance is logarithmic: 10x the power = one zone further.
@@ -677,16 +842,32 @@ end
 function Logic.climbStep(tier: number): number
 	return if tier >= 6 then 0.24 else 0.17
 end
-function Logic.revealTime(tier: number): number
-	return Config.REVEAL_SECONDS + (tier - 1) * Logic.climbStep(tier) + (if tier >= 6 then 1 else 0)
+function Logic.revealTime(tier: number, mutated: boolean?): number
+	return (if mutated then 1 else 0) + Config.REVEAL_SECONDS + (tier - 1) * Logic.climbStep(tier) + (if tier >= 6 then 1 else 0)
 end
 
--- Chance (0..1) of every tier at a given luck. The shop shows these numbers.
-function Logic.odds(luck: number): { number }
+function Logic.grade(accuracy: number): number
+	local grade = 1
+	for i, g in Config.Grades do
+		if accuracy >= g.from then
+			grade = i
+		end
+	end
+	return grade
+end
+
+-- Luck a throw collects on its way: a better throw and a longer flight both help.
+function Logic.flightLuck(accuracy: number, zone: number): number
+	return Config.Grades[Logic.grade(accuracy)].luck * (1 + Config.ZONE_LUCK * (zone - 1))
+end
+
+-- Chance (0..1) of every tier. luck comes from the Bit, boost from the throw, passes and events.
+-- The odds window shows exactly these numbers.
+function Logic.odds(luck: number, boost: number?): { number }
 	local total = 0
 	local out: { number } = {}
 	for i, tier in Config.Tiers do
-		out[i] = tier.weight * luck ^ (i - 1)
+		out[i] = tier.weight * luck ^ (i - 1) * (if i >= Config.LUCK_TIER then boost or 1 else 1)
 		total += out[i]
 	end
 	for i in out do
@@ -695,15 +876,72 @@ function Logic.odds(luck: number): { number }
 	return out
 end
 
--- rand returns 0..1. Gives back species id and tier.
-function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: number): (number, number)
+-- Chance of each size or finish; [0] = none. Some only exist while the Luck Storm is on.
+function Logic.mutationOdds(list: { Config.Mutation }, boost: number, storm: boolean?): { [number]: number }
+	local none, some = 1, 0
+	for _, m in list do
+		if storm or not m.storm then
+			none -= m.chance
+			some += m.chance * boost
+		end
+	end
+	local total = none + some
+	local out: { [number]: number } = { [0] = none / total }
+	for i, m in list do
+		out[i] = if storm or not m.storm then m.chance * boost / total else 0
+	end
+	return out
+end
+
+local function choose(rand: () -> number, odds: { [number]: number }, first: number): number
+	local pick = rand()
+	for i = first, #odds do
+		pick -= odds[i]
+		if pick < 0 then
+			return i
+		end
+	end
+	return first
+end
+
+function Logic.mutate(rand: () -> number, boost: number, storm: boolean?): (number, number, number)
+	local sizes, finishes = Logic.mutationOdds(Config.Sizes, boost, storm), Logic.mutationOdds(Config.Finishes, boost, storm)
+	local size, finish = choose(rand, sizes, 0), choose(rand, finishes, 0)
+	return size, finish, sizes[size] * finishes[finish]
+end
+
+-- A paid re-roll always gives a mutation: the same chances with "nothing" taken out.
+function Logic.rerollOdds(): { { size: number, finish: number, chance: number } }
+	local sizes, finishes = Logic.mutationOdds(Config.Sizes, 1), Logic.mutationOdds(Config.Finishes, 1)
+	local out, some = {}, 1 - sizes[0] * finishes[0]
+	for size = 0, #Config.Sizes do
+		for finish = 0, #Config.Finishes do
+			if size + finish > 0 and finishes[finish] > 0 then
+				table.insert(out, { size = size, finish = finish, chance = sizes[size] * finishes[finish] / some })
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.chance > b.chance
+	end)
+	return out
+end
+
+-- rand returns 0..1. Gives back species id, tier, and how likely that result was.
+function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: number, boost: number?): (number, number, number)
+	local odds = Logic.odds(luck, boost)
 	local pick, tier = rand(), 1
-	for i, chance in Logic.odds(luck) do
+	for i, chance in odds do
 		tier = i
 		pick -= chance
 		if pick < 0 then
 			break
 		end
+	end
+	tier = math.max(tier, minTier)
+	local tierChance = 0
+	for i = if tier == minTier then 1 else tier, tier do
+		tierChance += odds[i]
 	end
 	local choices: { number } = {}
 	for id, sp in Sprites.List do
@@ -716,24 +954,204 @@ function Logic.roll(rand: () -> number, zone: number, luck: number, minTier: num
 	for i in choices do
 		total += Config.SPECIES_CHANCE[i]
 	end
-	local species = choices[1]
+	local species, speciesChance = choices[1], 0
 	local which = rand() * total
 	for i, id in choices do
-		species = id
+		species, speciesChance = id, Config.SPECIES_CHANCE[i] / total
 		which -= Config.SPECIES_CHANCE[i]
 		if which < 0 then
 			break
 		end
 	end
-	return species, math.max(tier, minTier)
+	return species, tier, tierChance * speciesChance
 end
 
-function Logic.add(st: State, species: number, tier: number): boolean
-	local key = Logic.key(species, tier)
-	local isNew = not st.index[key]
+function Logic.add(st: State, species: number, tier: number, size: number?, finish: number?): boolean
+	local key, entry = Logic.key(species, tier, size, finish), Logic.key(species, tier)
+	local isNew = not st.index[entry]
 	st.inv[key] = (st.inv[key] or 0) + 1
-	st.index[key] = true
+	st.index[entry] = true
+	if isNew then
+		st.fresh[entry] = true
+	end
+	if finish and finish > 0 then
+		local special = Logic.finishKey(species, finish)
+		if not st.special[special] then
+			st.special[special], st.fresh[special] = true, true
+			isNew = true
+		end
+	end
+	st.last = key
 	return isNew
+end
+
+---------------------------------------------------------------- Index rewards
+-- Cash for claiming an entry.
+function Logic.entryCash(st: State, key: string): number
+	local species, finish = Logic.parseFinish(key)
+	if species then
+		return Logic.incomeOf(species, 3, 0, finish) * Logic.bonus(st) * Config.FINISH_CASH_SECONDS
+	end
+	local plain, tier = Logic.parseKey(key)
+	return if plain and tier then Logic.incomeOf(plain, tier) * Logic.bonus(st) * Config.INDEX_CASH_SECONDS else 0
+end
+
+-- key = one entry, or "all". Returns the cash and how many entries it was for.
+function Logic.claimIndex(st: State, key: string): (number, number)
+	local keys = {}
+	if key == "all" then
+		for entry in st.fresh do
+			table.insert(keys, entry)
+		end
+	elseif st.fresh[key] then
+		keys[1] = key
+	end
+	local cash = 0
+	for _, entry in keys do
+		cash += Logic.entryCash(st, entry)
+		st.fresh[entry] = nil
+	end
+	st.cash += cash
+	return cash, #keys
+end
+
+-- How likely an entry is with one throw into its zone.
+function Logic.entryChance(key: string, luck: number, boost: number, storm: boolean): number
+	local species, finish = Logic.parseFinish(key)
+	local tier: number? = nil
+	if not species then
+		species, tier = Logic.parseKey(key)
+	end
+	if not species then
+		return 0
+	end
+	local total, own, place = 0, 0, 0
+	for id, sp in Sprites.List do
+		if sp.zone == Sprites.List[species].zone then
+			place += 1
+			total += Config.SPECIES_CHANCE[place]
+			own = if id == species then Config.SPECIES_CHANCE[place] else own
+		end
+	end
+	return own / total * (if tier then Logic.odds(luck, boost)[tier] else Logic.mutationOdds(Config.Finishes, boost, storm)[finish :: number])
+end
+
+-- Power multiplier for the finishes found.
+function Logic.finishBonus(st: State): number
+	local count = 0
+	for _ in st.special do
+		count += 1
+	end
+	return 1 + count * Config.FINISH_POWER
+end
+
+---------------------------------------------------------------- Fuse
+-- Everything that can be fused, best first.
+function Logic.fusable(st: State): { string }
+	local out = {}
+	local worth: { [string]: number } = {}
+	for key, count in st.inv do
+		local species, tier, size, finish = Logic.parseKey(key)
+		if count >= Config.FUSE_COUNT and species and tier and tier < #Config.Tiers then
+			table.insert(out, key)
+			worth[key] = Logic.incomeOf(species, tier + 1, size, finish)
+		end
+	end
+	table.sort(out, function(a, b)
+		if worth[a] ~= worth[b] then
+			return worth[a] > worth[b]
+		end
+		return a < b
+	end)
+	return out
+end
+
+-- Three equal pixels become the same creature one bit depth higher, mutation included.
+function Logic.fuse(st: State, key: string): Catch?
+	local species, tier, size, finish = Logic.parseKey(key)
+	local count = st.inv[key] or 0
+	if not species or not tier or tier >= #Config.Tiers or count < Config.FUSE_COUNT then
+		return nil
+	end
+	st.inv[key] = if count > Config.FUSE_COUNT then count - Config.FUSE_COUNT else nil
+	Logic.tidy(st)
+	local isNew = Logic.add(st, species, tier + 1, size, finish)
+	return { species = species, tier = tier + 1, size = size, finish = finish, chance = 1, isNew = isNew }
+end
+
+---------------------------------------------------------------- Robux
+-- Creatures an egg can hold: every zone the player has found something in.
+function Logic.eggSpecies(st: State): { number }
+	local found, best = Logic.zonesFound(st), 1
+	for zone, count in found do
+		if count > 0 then
+			best = zone
+		end
+	end
+	local out = {}
+	for id, sp in Sprites.List do
+		if sp.zone <= best then
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
+function Logic.hatch(st: State, egg: string, rand: () -> number): Catch
+	local info, list = Config.Eggs[egg], Logic.eggSpecies(st)
+	local tier = choose(rand, info.odds, 1)
+	while info.odds[tier] == 0 do -- only when rounding leaves the roll just past the end
+		tier += 1
+	end
+	local species = list[math.min(math.floor(rand() * #list) + 1, #list)]
+	local isNew = Logic.add(st, species, tier, 0, info.finish)
+	return { species = species, tier = tier, size = 0, finish = info.finish, chance = info.odds[tier] / #list, isNew = isNew }
+end
+
+-- Rolls a new mutation for the last pixel and keeps the better one, so it can never get worse.
+function Logic.reroll(st: State, rand: () -> number): Catch?
+	local species, tier, size, finish = Logic.parseKey(st.last)
+	if not species or not tier or not st.inv[st.last] then
+		return nil
+	end
+	local list = Logic.rerollOdds()
+	local pick, got = rand(), list[#list]
+	for _, option in list do
+		pick -= option.chance
+		if pick < 0 then
+			got = option
+			break
+		end
+	end
+	if Logic.incomeOf(species, tier, got.size, got.finish) > Logic.incomeOf(species, tier, size, finish) then
+		local left = st.inv[st.last] - 1
+		st.inv[st.last] = if left > 0 then left else nil
+		Logic.tidy(st)
+		size, finish = got.size, got.finish
+		Logic.add(st, species, tier, size, finish)
+	end
+	return { species = species, tier = tier, size = size, finish = finish, chance = got.chance, isNew = false }
+end
+
+---------------------------------------------------------------- Luck Storm
+-- Whether it is on, and the seconds until that changes.
+function Logic.event(now: number): (boolean, number)
+	local at = now % Config.EVENT_EVERY
+	if at < Config.EVENT_SECONDS then
+		return true, Config.EVENT_SECONDS - at
+	end
+	return false, Config.EVENT_EVERY - at
+end
+
+-- How many of a creature at a bit depth the player has, with any mutation.
+function Logic.owned(st: State, species: number, tier: number): number
+	local total = 0
+	for size = 0, #Config.Sizes do
+		for finish = 0, #Config.Finishes do
+			total += st.inv[Logic.key(species, tier, size, finish)] or 0
+		end
+	end
+	return total
 end
 
 -- Multiplies all cash and Power earned.
@@ -801,28 +1219,106 @@ function Logic.reboot(st: State): boolean
 	return true
 end
 
--- The pen always shows your best pixels, one entry per slot.
-function Logic.pen(st: State): { Entry }
-	local all: { Entry } = {}
-	local bonus = Logic.bonus(st)
-	for key, count in st.inv do
-		local species, tier = Logic.parseKey(key)
-		if species and tier then
-			for _ = 1, math.min(count, st.slots) do
-				table.insert(all, { key = key, species = species, tier = tier, income = Logic.incomeOf(species, tier) * bonus })
+-- Hand-picked pixels can not be more than the player owns, or than fit on the rack.
+function Logic.tidy(st: State)
+	local room = st.slots
+	for _, list in { st.bag, st.pins } do
+		for key, count in table.clone(list) do
+			local most = (st.inv[key] or 0) - (if list == st.pins then st.bag[key] or 0 else 0)
+			if list == st.pins then
+				most = math.min(most, room)
+			end
+			count = math.min(count, most)
+			list[key] = if count > 0 then count else nil
+			if list == st.pins then
+				room -= math.max(count, 0)
 			end
 		end
 	end
-	table.sort(all, function(p: Entry, q: Entry)
+end
+
+-- Takes one pixel off the rack, or puts a spare aside.
+function Logic.pickUp(st: State, key: string): boolean
+	if (st.inv[key] or 0) <= (st.bag[key] or 0) then
+		return false
+	end
+	st.bag[key] = (st.bag[key] or 0) + 1
+	Logic.tidy(st)
+	return true
+end
+
+-- Puts one more of this pixel on the rack; the weakest one that was not placed by hand makes room.
+function Logic.place(st: State, key: string): boolean
+	local pinned, onRack = 0, 0
+	for _, count in st.pins do
+		pinned += count
+	end
+	for _, e in Logic.pen(st) do
+		onRack += if e.key == key then 1 else 0
+	end
+	local want = math.max(onRack, st.pins[key] or 0) + 1
+	if want > (st.inv[key] or 0) or pinned - (st.pins[key] or 0) + want > st.slots then
+		return false
+	end
+	st.pins[key] = want
+	local free = st.inv[key] - (st.bag[key] or 0)
+	if want > free then
+		local left = (st.bag[key] or 0) - (want - free)
+		st.bag[key] = if left > 0 then left else nil
+	end
+	return true
+end
+
+-- Back to the best pixels, whatever was picked by hand.
+function Logic.equipBest(st: State)
+	st.bag, st.pins = {}, {}
+end
+
+function Logic.priceOf(st: State, key: string): number
+	local species, tier, size, finish = Logic.parseKey(key)
+	return if species and tier then Logic.incomeOf(species, tier, size, finish) * Logic.bonus(st) * Config.SELL_SECONDS else 0
+end
+
+function Logic.sellOne(st: State, key: string): number?
+	local count = st.inv[key]
+	if not count then
+		return nil
+	end
+	local price = Logic.priceOf(st, key)
+	st.inv[key] = if count > 1 then count - 1 else nil
+	st.cash += price
+	Logic.tidy(st)
+	return price
+end
+
+-- What stands on the rack, one entry per slot: pixels placed by hand, then the best of the rest.
+function Logic.pen(st: State): { Entry }
+	local all: { Entry } = {}
+	local out: { Entry } = {}
+	local bonus = Logic.bonus(st)
+	for key, count in st.inv do
+		local species, tier, size, finish = Logic.parseKey(key)
+		if species and tier then
+			local pinned = st.pins[key] or 0
+			for i = 1, math.min(count - (st.bag[key] or 0), st.slots) do
+				table.insert(if i <= pinned then out else all, {
+					key = key, species = species, tier = tier, size = size, finish = finish,
+					income = Logic.incomeOf(species, tier, size, finish) * bonus,
+				})
+			end
+		end
+	end
+	local function better(p: Entry, q: Entry): boolean
 		if p.income ~= q.income then
 			return p.income > q.income
 		end
 		return p.key < q.key
-	end)
-	local out = {}
-	for i = 1, math.min(st.slots, #all) do
-		out[i] = all[i]
 	end
+	table.sort(all, better)
+	for i = 1, math.min(st.slots - #out, #all) do
+		table.insert(out, all[i])
+	end
+	table.sort(out, better)
 	return out
 end
 
@@ -839,13 +1335,16 @@ local function leftovers(st: State): ({ [string]: number }, number, number)
 	for _, e in Logic.pen(st) do
 		keep[e.key] = (keep[e.key] or 0) + 1
 	end
+	for key, count in st.bag do
+		keep[key] = (keep[key] or 0) + count
+	end
 	local value, sold, bonus = 0, 0, Logic.bonus(st)
 	for key, count in st.inv do
 		local extra = count - (keep[key] or 0)
-		local species, tier = Logic.parseKey(key)
+		local species, tier, size, finish = Logic.parseKey(key)
 		if extra > 0 and species and tier then
 			sold += extra
-			value += extra * Logic.incomeOf(species, tier) * bonus * Config.SELL_SECONDS
+			value += extra * Logic.incomeOf(species, tier, size, finish) * bonus * Config.SELL_SECONDS
 		end
 	end
 	return keep, value, sold
@@ -907,6 +1406,30 @@ function Logic.tutorial(st: State, threw: boolean)
 	end
 end
 
+---------------------------------------------------------------- Overclock
+function Logic.trainGain(st: State): number
+	return Config.Trainers[st.trainer].gain * Logic.bonus(st) * Logic.finishBonus(st)
+end
+
+function Logic.xpNeed(level: number): number
+	return math.min(4 + level, 20)
+end
+
+-- Overclocks for dt seconds. Every level pays a fifth of its training again; returns that bonus.
+function Logic.train(st: State, dt: number, multiplier: number): number?
+	local gain = Logic.trainGain(st) * multiplier
+	st.power += gain * dt
+	st.xp += dt
+	local need = Logic.xpNeed(st.level)
+	if st.xp < need then
+		return nil
+	end
+	st.xp -= need
+	st.level += 1
+	st.power += gain * need * 0.2
+	return gain * need * 0.2
+end
+
 ---------------------------------------------------------------- Daily reward and quests
 function Logic.dayOf(now: number): number
 	return now // 86400
@@ -960,7 +1483,7 @@ end
 -- What a reward is worth to this player right now.
 function Logic.rewardWorth(st: State, reward: Config.Reward): (number, number)
 	local cash = math.max(25 * reward.cash, math.floor(Logic.income(st) * reward.cash * 60))
-	return cash, math.floor(Config.Trainers[st.trainer].gain * Logic.bonus(st) * reward.power * 60)
+	return cash, math.floor(Logic.trainGain(st) * reward.power * 60)
 end
 
 local function addLucky(st: State, tier: number)
@@ -993,6 +1516,15 @@ function Logic.claimDaily(st: State, day: number): (number?, number?)
 	st.dailyDay = day
 	return give(st, reward)
 end
+
+function Logic.claimChest(st: State, now: number): (number?, number?)
+	if now < st.chestAt then
+		return nil, nil
+	end
+	st.chestAt = now + Config.CHEST_SECONDS
+	return give(st, Config.CHEST_REWARD)
+end
+Logic.give = give
 
 function Logic.claimQuest(st: State, i: number): (number?, number?)
 	local quest = Logic.quests(st.questDay)[i]
@@ -1087,12 +1619,32 @@ function PixelModel.buildCells(cells: { Sprites.Cell }, cf: CFrame, size: number
 	return model, parts
 end
 
-function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean): Model
+-- Recolours a pixel for a finish, keeping its light and dark parts.
+function PixelModel.finish(color: Color3, finish: number, down: number): Color3
+	if finish == 0 then
+		return color
+	end
+	local light = color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+	local target = if Config.Finishes[finish].name == "PRISM" -- a rainbow from top to bottom
+		then Color3.fromHSV(down, 0.75, 1)
+		else PixelModel.rgb(Config.Finishes[finish].color)
+	if Config.Finishes[finish].storm and math.floor(down * 12) % 4 == 0 then
+		light += 0.45 -- bright bands, like lightning on a screen
+	end
+	local shade = Color3.new(0, 0, 0):Lerp(target, math.clamp(0.3 + light, 0, 1))
+	return color:Lerp(shade:Lerp(Color3.new(1, 1, 1), math.max(0, light - 0.6)), 0.85)
+end
+
+function PixelModel.build(species: number, tier: number, cf: CFrame, size: number, merge: boolean, finish: number?): Model
 	local cells, columns, rows = Sprites.cells(species, tier, merge)
 	local model, parts = PixelModel.buildCells(cells, cf, size, columns)
 	model.WorldPivot = cf
 	model.Name = Config.Tiers[tier].name .. " " .. Sprites.List[species].name
 	for i, cell in cells do
+		if finish and finish > 0 then
+			parts[i].Color = PixelModel.finish(parts[i].Color, finish, cell.y / rows)
+			parts[i].Reflectance = 0.12
+		end
 		if cell.outline then
 			parts[i].Material = Enum.Material.Neon
 			if tier == 7 then
@@ -1122,24 +1674,26 @@ end
 
 -- Floats text at a world position; it moves along with part. An attachment is used because
 -- billboard offsets turn with the part, which put labels on the wrong side of rack creatures.
-function PixelModel.label(parent: Instance, part: BasePart, title: string, sub: string, color: Color3, at: Vector3): BillboardGui
+function PixelModel.label(parent: Instance, part: BasePart, title: string, sub: string, color: Color3, at: Vector3, over: string?, overColor: Color3?): BillboardGui
 	local spot = Instance.new("Attachment")
 	spot.Name = "LabelSpot"
 	spot.Position = part.CFrame:PointToObjectSpace(at)
 	spot.Parent = part
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromScale(7, 2.2)
+	-- over is an extra line on top, for mutations
+	local lines = if over then { over, title, sub } else { title, sub }
+	gui.Size = UDim2.fromScale(7, 1.1 * #lines)
 	gui.MaxDistance = 160
 	gui.Adornee = spot
-	for i, text in { title, sub } do
+	for i, text in lines do
 		local t = Instance.new("TextLabel")
 		t.BackgroundTransparency = 1
-		t.Size = UDim2.fromScale(1, 0.5)
-		t.Position = UDim2.fromScale(0, (i - 1) * 0.5)
+		t.Size = UDim2.fromScale(1, 1 / #lines)
+		t.Position = UDim2.fromScale(0, (i - 1) / #lines)
 		t.Font = Enum.Font.Arcade
 		t.TextScaled = true
 		t.Text = text
-		t.TextColor3 = if i == 1 then color else Color3.fromRGB(130, 255, 130)
+		t.TextColor3 = if i == #lines - 1 then color elseif i == 1 then overColor or color else Color3.fromRGB(130, 255, 130)
 		t.TextStrokeTransparency = 0
 		t.Parent = gui
 	end
@@ -1540,6 +2094,7 @@ return Sprites
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
+local PolicyService = game:GetService("PolicyService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -1562,7 +2117,9 @@ type Session = {
 	busyUntil: number,
 	lastAction: number,
 	penKeys: { string },
-	passes: { [number]: boolean },
+	passes: { [string]: boolean },
+	friends: number, -- how many are in this server
+	restricted: boolean, -- Roblox does not allow paid random items for this player
 	auto: boolean, -- auto throw is switched on
 	aim: number, -- the zone auto throw aims at; 0 = as far as possible
 }
@@ -1587,10 +2144,10 @@ end
 local leave: (Player) -> ()
 
 -- close = true when the player is done here, so another server may open the save.
-local function save(player: Player, s: Session, close: boolean)
+local function save(player: Player, s: Session, close: boolean): Saves.Result
 	local ds = store
 	if not ds or not s.canSave then
-		return
+		return "failed"
 	end
 	s.state.lastSeen = os.time()
 	if close then
@@ -1602,37 +2159,76 @@ local function save(player: Player, s: Session, close: boolean)
 		s.canSave = false
 		player:Kick("Your save was opened in another server. Please rejoin!")
 	end
+	return result
 end
 
-local function multiplier(s: Session, passId: number): number
-	return if passId ~= 0 and s.passes[passId] then 2 else 1
+local function cashBoost(s: Session): number
+	return (if s.passes.cash2 then 2 else 1) * (if s.passes.vip then 1.5 else 1) * (1 + s.friends * Config.FRIEND_BONUS)
 end
 
 local function income(s: Session): number
-	return Logic.income(s.state) * multiplier(s, Config.PASS_2X_CASH)
+	return Logic.income(s.state) * cashBoost(s)
 end
 
-local function ownsAuto(s: Session): boolean
-	return Config.PASS_AUTO_THROW ~= 0 and s.passes[Config.PASS_AUTO_THROW] == true
+local function serverLuckLeft(): number
+	return math.max(0, ((workspace:GetAttribute("ServerLuck") :: number?) or 0) - os.time())
+end
+
+-- Luck before the throw itself is counted. Boosts add up instead of multiplying, so they can not explode.
+local function baseLuck(s: Session): number
+	return 1 + (if s.passes.luck15 then 0.5 else 0) + (if s.passes.luck3 then 2 else 0) + (if s.passes.vip then 0.5 else 0)
+		+ (if serverLuckLeft() > 0 then 1 else 0) + (if (Logic.event(os.time())) then 1 else 0)
 end
 
 -- Asks Roblox which passes the player owns. If it can not answer, what was known stays.
 local function checkPasses(player: Player, s: Session)
-	for _, passId in { Config.PASS_2X_CASH, Config.PASS_2X_POWER, Config.PASS_AUTO_THROW } do
-		if passId ~= 0 then
+	local hadVip = s.passes.vip
+	for _, pass in Config.Passes do
+		if pass.id ~= 0 then
 			local ok, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.id)
 			end)
 			if ok then
-				s.passes[passId] = owns
+				s.passes[pass.key] = owns or nil
 			end
 		end
 	end
-	s.auto = s.auto and ownsAuto(s)
+	s.auto = s.auto and s.passes.auto == true
+	player:SetAttribute("VIP", s.passes.vip)
+	if s.passes.vip ~= hadVip and player.Character then
+		World.crown(player.Character, s.passes.vip == true)
+	end
+end
+
+local function checkPolicy(player: Player, s: Session)
+	local ok, policy = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(player)
+	end)
+	s.restricted = not ok or policy.ArePaidRandomItemsRestricted ~= false -- unsure counts as restricted
+end
+
+-- Everyone's cash bonus for friends in this server.
+local function checkFriends()
+	for player, s in table.clone(sessions) do
+		local count = 0
+		for other in table.clone(sessions) do
+			if other ~= player then
+				local ok, friends = pcall(function()
+					return player:IsFriendsWithAsync(other.UserId)
+				end)
+				count += if ok and friends then 1 else 0
+			end
+		end
+		s.friends = math.min(count, Config.FRIEND_MAX)
+	end
 end
 
 local function send(player: Player, s: Session)
-	Remotes.State:FireClient(player, s.state, income(s), s.plot, ownsAuto(s), s.auto)
+	local view = table.clone(s.state)
+	view.receipts = {}
+	Remotes.State:FireClient(player, view, income(s), s.plot, {
+		passes = s.passes, auto = s.auto, friends = s.friends, restricted = s.restricted, luck = baseLuck(s),
+	})
 end
 
 -- Moves the tutorial on and counts the steps that were just finished.
@@ -1660,16 +2256,21 @@ local function drawPen(s: Session)
 			end
 			if entry then
 				local _, columns, rows = Sprites.cells(entry.species, entry.tier, true)
-				local size = Layout.rackPixel(columns)
-				local base = Layout.slotCFrame(s.plot, slot)
-				local model = PixelModel.build(entry.species, entry.tier, base, size, true)
+				local big = if entry.size > 0 then Config.Sizes[entry.size].scale else 1
+				local size = Layout.rackPixel(columns) * big
+				-- Big ones stand a little further back, so they do not cut through their neighbours.
+				local base = Layout.slotCFrame(s.plot, slot) * CFrame.new(0, 0, (big - 1) * 2 + slot % 2 * 0.1)
+				local model = PixelModel.build(entry.species, entry.tier, base, size, true, entry.finish)
+				local mutation = Logic.mutationName(entry.size, entry.finish)
+				local special = Config.Finishes[entry.finish] or Config.Sizes[entry.size]
 				local anchor = model:FindFirstChildWhichIsA("BasePart") :: BasePart
 				local tier = Config.Tiers[entry.tier]
 				PixelModel.label(
 					model, anchor,
 					tier.name .. " " .. Sprites.List[entry.species].name,
 					"$" .. Logic.short(entry.income) .. "/s", PixelModel.rgb(tier.color),
-					base.Position + Vector3.new(0, rows * size + 1.3, 0)
+					base.Position + Vector3.new(0, rows * size + (if special then 1.9 else 1.3), 0),
+					if special then mutation else nil, if special then PixelModel.rgb(special.color) else nil
 				)
 				model.Name = "Slot" .. slot
 				model.Parent = folder
@@ -1731,6 +2332,7 @@ local function toPlot(player: Player, character: Model)
 			local _ = character:WaitForChild("RightHand", 3) or character:FindFirstChild("Right Arm")
 			if player.Character == character then
 				holdBit(player)
+				World.crown(character, s.passes.vip == true)
 			end
 		end
 	end
@@ -1771,9 +2373,10 @@ local function join(player: Player)
 	local s: Session = {
 		state = Logic.sanitize(raw), plot = plot, canSave = loaded, visit = visit, busyUntil = 0,
 		lastAction = 0, penKeys = {}, passes = {}, auto = false, aim = 0,
+		friends = 0, restricted = true,
 	}
 	sessions[player] = s
-	World.setOwner(plot, player.DisplayName)
+	World.setOwner(plot, player)
 
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
@@ -1791,12 +2394,17 @@ local function join(player: Player)
 	-- Loading the avatar can replace the hand, so put the Bit back afterwards.
 	player.CharacterAppearanceLoaded:Connect(function()
 		holdBit(player)
+		if player.Character then
+			World.crown(player.Character, s.passes.vip == true)
+		end
 	end)
 	if player.Character then
 		task.spawn(toPlot, player, player.Character)
 	end
+	task.spawn(checkFriends)
 	checkPasses(player, s)
-	local offline = Logic.offlineCash(s.state, os.time()) * multiplier(s, Config.PASS_2X_CASH)
+	checkPolicy(player, s)
+	local offline = Logic.offlineCash(s.state, os.time()) * cashBoost(s)
 	s.state.lastSeen = os.time()
 	if offline > 0 then
 		s.state.cash += offline
@@ -1821,6 +2429,7 @@ function leave(player: Player)
 	World.pen(s.plot):ClearAllChildren()
 	World.setOwner(s.plot, nil)
 	plotUsed[s.plot] = nil
+	task.spawn(checkFriends)
 	save(player, s, true)
 end
 
@@ -1837,23 +2446,41 @@ local function throwBit(player: Player, s: Session, accuracy: number, aim: unkno
 	end
 	local studs = Logic.distance(power, acc)
 	local zone = Logic.zoneAt(studs)
-	local flight = Logic.flightTime(studs)
-	local species, tier = Logic.roll(function()
+	local flight = Logic.flightTime(studs) / (if s.passes.fast then Config.FAST_THROW else 1)
+	local storm = (Logic.event(os.time()))
+	local boost = baseLuck(s) * Logic.flightLuck(acc, zone)
+	local function rand()
 		return rng:NextNumber()
-	end, zone, Config.Bits[st.bit].luck, math.max(1, table.remove(st.lucky) or 1, if st.throws == 0 then Config.FIRST_THROW_TIER else 1))
-	local reveal = Logic.revealTime(tier)
-	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
+	end
 	if Logic.zonesFound(st)[zone] == 0 then
 		Analytics.zone(player, zone)
 	end
-	local isNew = Logic.add(st, species, tier)
+	local function catch(minTier: number): Logic.Catch
+		local species, tier, chance = Logic.roll(rand, zone, Config.Bits[st.bit].luck, minTier, boost)
+		local size, finish, mutationChance = Logic.mutate(rand, boost, storm)
+		local isNew = Logic.add(st, species, tier, size, finish)
+		return { species = species, tier = tier, size = size, finish = finish, chance = chance * mutationChance, isNew = isNew }
+	end
+	local function worth(c: Logic.Catch): number
+		return Logic.incomeOf(c.species, c.tier, c.size, c.finish)
+	end
+	local best = catch(math.max(1, table.remove(st.lucky) or 1, if st.throws == 0 then Config.FIRST_THROW_TIER else 1))
+	local second: Logic.Catch? = if s.passes.double then catch(1) else nil
+	if second and worth(second) > worth(best) then
+		best, second = second, best
+	end
+	st.last = Logic.key(best.species, best.tier, best.size, best.finish)
+	local tier = if second then math.max(best.tier, second.tier) else best.tier
+	local mutated = best.size + best.finish > 0
+	local reveal = Logic.revealTime(best.tier, mutated)
+	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
 	st.throws += 1
 	checkTutorial(player, s, true)
 	Logic.newDay(st, Logic.dayOf(os.time()))
 	Logic.questThrow(st, acc >= Config.PERFECT, tier)
 	Remotes.ThrowFx:FireAllClients(player, {
 		plot = s.plot, bit = st.bit, studs = studs, sideways = rng:NextNumber(-10, 10), flight = flight,
-		species = species, tier = tier, isNew = isNew, perfect = acc >= Config.PERFECT, zone = zone,
+		catch = best, second = second, luck = boost, perfect = acc >= Config.PERFECT, zone = zone,
 	})
 	task.delay(Config.WINDUP_SECONDS + flight + reveal - 0.4, function() -- update the pen once the reveal has happened
 		if sessions[player] ~= s then
@@ -1861,8 +2488,10 @@ local function throwBit(player: Player, s: Session, accuracy: number, aim: unkno
 		end
 		drawPen(s)
 		send(player, s)
-		if tier >= 6 then
-			Remotes.Notice:FireAllClients(player.DisplayName .. " found a " .. Config.Tiers[tier].name .. " " .. Sprites.List[species].name .. "!!", "rare")
+		for _, c in { best, second } :: { any } do
+			if c.chance <= Config.LUCKY_CATCH then
+				Remotes.Notice:FireAllClients(player.DisplayName, "lucky", c)
+			end
 		end
 	end)
 end
@@ -1885,7 +2514,7 @@ task.spawn(function()
 		task.wait(0.25)
 		for player, s in sessions do
 			-- The pause lets the thrower see the field, and reach the menus, between throws.
-			if s.auto and ownsAuto(s) and os.clock() > s.busyUntil + 1 and inReach(player, s) then
+			if s.auto and s.passes.auto and os.clock() > s.busyUntil + 1 and inReach(player, s) then
 				throwBit(player, s, Config.AUTO_ACCURACY, s.aim)
 			end
 		end
@@ -1903,7 +2532,7 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 	end
 	s.lastAction = os.clock()
 	if kind == "autoOn" then
-		if ownsAuto(s) then
+		if s.passes.auto then
 			s.auto = true
 			if not inReach(player, s) then
 				Remotes.Notice:FireClient(player, "Auto throw starts when you are back at your rack")
@@ -1917,6 +2546,55 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 	elseif kind == "home" then
 		if player.Character then
 			player.Character:PivotTo(Layout.spawnCFrame(s.plot))
+		end
+	elseif kind == "best" then
+		Logic.equipBest(s.state)
+		drawPen(s)
+	elseif kind == "pickup" or kind == "place" then
+		local ok = false
+		if type(value) == "string" then
+			ok = if kind == "place" then Logic.place(s.state, value) else Logic.pickUp(s.state, value)
+		end
+		if ok then
+			drawPen(s)
+		elseif kind == "place" then
+			Remotes.Notice:FireClient(player, "Your rack is full of pixels you placed. Pick one up first!", "error")
+		end
+	elseif kind == "sellOne" then
+		local price = if type(value) == "string" then Logic.sellOne(s.state, value) else nil
+		if price then
+			drawPen(s)
+			Remotes.Notice:FireClient(player, "Sold for $" .. Logic.short(price), "sell")
+		end
+	elseif kind == "claim" then
+		local cash, count = 0, 0
+		if type(value) == "string" then
+			cash, count = Logic.claimIndex(s.state, value)
+		end
+		if count > 0 then
+			Analytics.event(player, "Reward", count, "Index")
+			Remotes.Notice:FireClient(player, "INDEX REWARD  +$" .. Logic.short(cash), "buy")
+		end
+	elseif kind == "fuse" then
+		local caught = if type(value) == "string" then Logic.fuse(s.state, value) else nil
+		if caught then
+			drawPen(s)
+			Analytics.event(player, "Fuse", 1, Config.Tiers[caught.tier].name)
+			Remotes.Notice:FireClient(player, "FUSED!", "catch", { caught })
+		else
+			Remotes.Notice:FireClient(player, "You need " .. Config.FUSE_COUNT .. " of the same pixel", "error")
+		end
+	elseif kind == "chest" then
+		if distanceTo(player, Layout.chest(s.plot)) > 16 then
+			Remotes.Notice:FireClient(player, "Walk to your chest to open it", "error")
+		else
+			local cash, power = Logic.claimChest(s.state, os.time())
+			if cash and power then
+				Analytics.event(player, "Reward", 1, "Chest")
+				Remotes.Notice:FireClient(player, "+$" .. Logic.short(cash) .. "  +" .. Logic.short(power) .. " POWER", "buy")
+			else
+				Remotes.Notice:FireClient(player, "The chest is still filling up", "error")
+			end
 		end
 	elseif kind == "daily" or string.match(kind, "^quest[123]$") then
 		local day = Logic.dayOf(os.time())
@@ -1981,6 +2659,66 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _, bo
 	end
 end)
 
+-- Hands out a bought product. Only call this once per receipt.
+local function grant(player: Player, s: Session, product: Config.Product)
+	local st = s.state
+	local function rand()
+		return rng:NextNumber()
+	end
+	if product.minutes then
+		workspace:SetAttribute("ServerLuck", os.time() + serverLuckLeft() + product.minutes * 60)
+		Remotes.Notice:FireAllClients(player.DisplayName .. " gave everyone +1 LUCK for " .. product.minutes .. " minutes!", "rare")
+	elseif product.reward then
+		local cash, power = Logic.give(st, product.reward)
+		Remotes.Notice:FireClient(player, if power > 0 then "+" .. Logic.short(power) .. " POWER" else "+$" .. Logic.short(cash), "buy")
+	elseif product.egg then
+		local caught = {}
+		for i = 1, product.count or 1 do
+			caught[i] = Logic.hatch(st, product.egg, rand)
+		end
+		Remotes.Notice:FireClient(player, product.name, "catch", caught)
+	elseif product.key == "reroll" then
+		if not st.inv[st.last] then -- fused or sold in the meantime: use the best pixel instead
+			local pen = Logic.pen(st)
+			st.last = if pen[1] then pen[1].key else ""
+		end
+		Remotes.Notice:FireClient(player, "RE-ROLLED! You keep the better one", "catch", { Logic.reroll(st, rand) })
+	end
+	drawPen(s)
+end
+
+-- Roblox calls this for every purchase until it hears that it was granted, also after rejoining.
+-- The receipt is saved together with what was bought, so nothing is lost and nothing is given twice.
+MarketplaceService.ProcessReceipt = function(info)
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	local s = player and sessions[player]
+	if not player or not s or not s.canSave then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local receipts = s.state.receipts
+	if not table.find(receipts, info.PurchaseId) then
+		local product: Config.Product? = nil
+		for _, p in Config.Products do
+			if p.id ~= 0 and p.id == info.ProductId then
+				product = p
+			end
+		end
+		if not product then
+			warn("Unknown product:", info.ProductId)
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		table.insert(receipts, info.PurchaseId)
+		if #receipts > 100 then
+			table.remove(receipts, 1)
+		end
+		grant(player, s, product)
+		send(player, s)
+	end
+	return if save(player, s, false) == "ok"
+		then Enum.ProductPurchaseDecision.PurchaseGranted
+		else Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
 Players.PlayerAdded:Connect(join)
 Players.PlayerRemoving:Connect(leave)
 for _, player in Players:GetPlayers() do
@@ -1995,9 +2733,10 @@ task.spawn(function() -- income and training, once a second
 			Logic.newDay(s.state, Logic.dayOf(os.time()))
 			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
 				Logic.questTrain(s.state, dt)
-				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.bonus(s.state) * multiplier(s, Config.PASS_2X_POWER)
+				Logic.train(s.state, dt, if s.passes.power2 then 2 else 1)
 			end
 			checkTutorial(player, s, false)
+			World.setIncome(s.plot, player, "$" .. Logic.short(income(s)) .. "/s")
 			local stats = player:FindFirstChild("leaderstats")
 			if stats then
 				(stats:FindFirstChild("Cash") :: StringValue).Value = Logic.short(math.floor(s.state.cash));
@@ -3246,7 +3985,71 @@ local function sign(part: BasePart, name: string, text: string, color: Color3, s
 	return t
 end
 
-local ownerSigns: { TextLabel } = {}
+local ownerSigns: { { text: TextLabel, face: ImageLabel } } = {}
+
+-- A place to walk up to. The client opens the menu or sends the action named by Kind.
+local function prompt(part: BasePart, plot: number, kind: string, action: string, object: string)
+	local p = Instance.new("ProximityPrompt")
+	p.ActionText = action
+	p.ObjectText = object
+	p.KeyboardKeyCode = Enum.KeyCode.F -- E throws
+	p.MaxActivationDistance = 9
+	p.RequiresLineOfSight = false
+	p:SetAttribute("Plot", plot)
+	p:SetAttribute("Kind", kind)
+	p.Parent = part
+end
+
+local WOOD, DARK, WHITE = Color3.fromRGB(176, 112, 62), Color3.fromRGB(44, 44, 70), Color3.fromRGB(240, 240, 245)
+local Neon = Enum.Material.Neon
+
+-- Market stall with a striped roof.
+local function stall(plot: number, at: Vector3, kind: string, title: string, sub: string, color: Color3)
+	local counter = block(Vector3.new(7, 2.6, 2.4), at + Vector3.new(0, 1.3, 0), WOOD, root)
+	block(Vector3.new(7.4, 0.4, 2.8), at + Vector3.new(0, 2.7, 0), WOOD:Lerp(WHITE, 0.25), root)
+	for side = -1, 1, 2 do
+		block(Vector3.new(0.6, 6.4, 0.6), at + Vector3.new(side * 3.3, 3.2, -1), WOOD:Lerp(DARK, 0.3), root)
+	end
+	for i = 0, 5 do
+		local strip = block(Vector3.new(1.35, 0.5, 4), at + Vector3.new((i - 2.5) * 1.35, 6.4, 0.2), if i % 2 == 0 then color else WHITE, root)
+		strip.CFrame *= CFrame.Angles(math.rad(14), 0, 0)
+	end
+	sign(counter, "StandSign", title .. "\n" .. sub, color:Lerp(WHITE, 0.25), UDim2.fromScale(10, 3), 8, 70)
+	prompt(counter, plot, kind, if kind == "sell" then "Sell spares" else "Open", title)
+end
+
+local function buildStands(plot: number)
+	local x = Layout.laneX(plot)
+	stall(plot, Vector3.new(x - 22, 0, -25), "sell", "SELL", "spare pixels for cash", Color3.fromRGB(235, 70, 80))
+	stall(plot, Vector3.new(x + 11, 0, -26.5), "shop", "SHOP", "Bits, fans and rack", Color3.fromRGB(60, 140, 245))
+	-- Fuse machine: three small lights feed one big one.
+	local fuse = Vector3.new(x - 22, 0, -14.5)
+	local cyan = Color3.fromRGB(70, 220, 255)
+	local base = block(Vector3.new(7, 1, 4), fuse + Vector3.new(0, 0.5, 0), DARK, root)
+	for side = -1, 1, 2 do
+		block(Vector3.new(1.2, 6, 1.6), fuse + Vector3.new(side * 2.9, 4, 0), DARK, root)
+		block(Vector3.new(0.4, 5, 1.8), fuse + Vector3.new(side * 2.9, 4, 0), cyan, root, Neon)
+	end
+	block(Vector3.new(7, 1.2, 1.6), fuse + Vector3.new(0, 7.4, 0), DARK, root)
+	for i = -1, 1 do
+		block(Vector3.new(0.9, 0.9, 0.9), fuse + Vector3.new(i * 1.7, 8.5, 0), cyan, root, Neon)
+	end
+	block(Vector3.new(2.4, 2.4, 0.8), fuse + Vector3.new(0, 3.6, 0), Color3.fromRGB(180, 90, 255), root, Neon)
+	sign(base, "StandSign", "FUSE\n3 pixels into a better one", cyan, UDim2.fromScale(10, 3), 11, 70)
+	prompt(base, plot, "fuse", "Open", "FUSE")
+	-- Free chest
+	local chest = Layout.chest(plot)
+	local gold = Color3.fromRGB(255, 200, 60)
+	local box = block(Vector3.new(5, 2.4, 3.4), chest + Vector3.new(0, 1.2, 0), Color3.fromRGB(190, 60, 60), root)
+	block(Vector3.new(5.3, 1.3, 3.7), chest + Vector3.new(0, 3, 0), Color3.fromRGB(220, 75, 70), root)
+	for side = -1, 1 do
+		block(Vector3.new(0.6, 3.8, 3.9), chest + Vector3.new(side * 2.3, 1.95, 0), gold, root)
+	end
+	block(Vector3.new(1.2, 1.2, 0.5), chest + Vector3.new(0, 2.3, 1.95), WHITE, root, Neon)
+	local text = sign(box, "ChestSign", "FREE CHEST", gold, UDim2.fromScale(9, 2.8), 6, 70)
+	text.Name = "Chest" .. plot -- the client writes the time left here
+	prompt(box, plot, "chest", "Open", "FREE CHEST")
+end
 local pens: { Folder } = {}
 
 function World.build()
@@ -3264,7 +4067,18 @@ function World.build()
 		local color = Color3.fromHSV(plot / Layout.PLOTS, 0.55, 0.95)
 		local floor = block(Vector3.new(Layout.PLOT_WIDTH - 2, 4, Layout.PLOT_DEPTH), Vector3.new(x, -2, -Layout.PLOT_DEPTH / 2), Color3.fromRGB(70, 74, 95), root)
 		block(Vector3.new(Layout.PLOT_WIDTH - 2, 0.4, 2), Vector3.new(x, 0.1, -1), color, root, Enum.Material.Neon)
-		ownerSigns[plot] = sign(floor, "OwnerSign", "Empty Server Rack", color, UDim2.fromScale(26, 4), 22, 250)
+		local owner = sign(floor, "OwnerSign", "Empty Server Rack", color, UDim2.fromScale(26, 11), 24, 250)
+		owner.Size = UDim2.fromScale(1, 0.5)
+		owner.Position = UDim2.fromScale(0, 0.5)
+		local face = Instance.new("ImageLabel")
+		face.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.6)
+		face.BorderSizePixel = 0
+		face.Size = UDim2.fromScale(0.2, 0.47)
+		face.Position = UDim2.fromScale(0.4, 0)
+		face.Visible = false
+		face.Parent = owner.Parent
+		ownerSigns[plot] = { text = owner, face = face }
+		buildStands(plot)
 		local pad = Layout.trainPad(plot)
 		local padPart = block(Vector3.new(12, 0.6, 12), pad + Vector3.new(0, 0.2, 0), Color3.fromRGB(255, 90, 60), root, Enum.Material.Neon)
 		sign(padPart, "TrainSign", "OVERCLOCK\nstand here = POWER", Color3.fromRGB(255, 220, 90), UDim2.fromScale(12, 4), 8, 120)
@@ -3292,8 +4106,46 @@ function World.build()
 	end
 end
 
-function World.setOwner(plot: number, name: string?)
-	ownerSigns[plot].Text = if name then name .. "'s Server Rack" else "Empty Server Rack"
+function World.setOwner(plot: number, owner: Player?)
+	local s = ownerSigns[plot]
+	s.text.Text = if owner then owner.DisplayName .. "'s Server Rack" else "Empty Server Rack"
+	s.face.Visible = owner ~= nil
+	s.face.Image = if owner then "rbxthumb://type=AvatarHeadShot&id=" .. owner.UserId .. "&w=150&h=150" else ""
+end
+
+function World.setIncome(plot: number, owner: Player, income: string)
+	ownerSigns[plot].text.Text = owner.DisplayName .. "\n" .. income
+end
+
+-- The VIP crown: a ring of pixels on the head.
+function World.crown(character: Model, wear: boolean)
+	local old = character:FindFirstChild("VipCrown")
+	if old then
+		old:Destroy()
+	end
+	local head = character:FindFirstChild("Head")
+	if not wear or not head or not head:IsA("BasePart") then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name = "VipCrown"
+	local gems = { Color3.fromRGB(255, 60, 90), Color3.fromRGB(60, 220, 255), Color3.fromRGB(80, 230, 120) }
+	for i = 0, 7 do
+		local turn = CFrame.Angles(0, i * math.pi / 4, 0)
+		for _, piece in { { 0.55, 0.35, 0 }, { 0.28, if i % 2 == 0 then 0.5 else 0.22, 0.35 } } do
+			local p = Instance.new("Part")
+			p.Size = Vector3.new(piece[1], piece[2], 0.22)
+			p.Color = if i % 2 == 0 and piece[3] > 0 then gems[i // 2 % 3 + 1] else Color3.fromRGB(255, 205, 50)
+			p.Material = if i % 2 == 0 and piece[3] > 0 then Neon else Enum.Material.SmoothPlastic
+			p.CanCollide, p.CanQuery, p.CanTouch, p.Massless, p.CastShadow = false, false, false, true, false
+			local weld = Instance.new("Weld")
+			weld.Part0, weld.Part1 = head, p
+			weld.C0 = CFrame.new(0, head.Size.Y / 2 + 0.15 + piece[3], 0) * turn * CFrame.new(0, 0, -0.62)
+			weld.Parent = p
+			p.Parent = model
+		end
+	end
+	model.Parent = character
 end
 
 function World.pen(plot: number): Folder
@@ -3927,7 +4779,7 @@ function Tutorial.start(gui: ScreenGui, targets: Targets, look: () -> View)
 				say = "Press HOME to go back to your rack"
 				point(targets.home, "right")
 			elseif view.aiming then
-				say = "Press again when the marker is in the GREEN middle!"
+				say = "Press again when the marker is at the GREEN top!"
 				point(targets.meter)
 			else
 				say = if step == 1 then "Press THROW to throw your first Bit" else "Throw again! Your Bit flies much further now"
@@ -3967,6 +4819,1289 @@ end
 Tutorial.FLOOR = 0.7 -- height of the trail above the ground
 
 return Tutorial
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="37">
+          <Properties>
+            <string name="Name">Extras</string>
+            <string name="Source"><![CDATA[--!strict
+-- Windows and small helpers around the main game: Robux store, odds, fuse machine, results,
+-- "you can buy this now", Luck Storm, friends, the stalls in the world and the VIP chat tag.
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SocialService = game:GetService("SocialService")
+local TextChatService = game:GetService("TextChatService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Logic = require(Shared:WaitForChild("Logic"))
+local PixelModel = require(Shared:WaitForChild("PixelModel"))
+local Sprites = require(Shared:WaitForChild("Sprites"))
+local Juice = require(script.Parent:WaitForChild("Juice"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local ActionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Action") :: RemoteEvent
+
+local player = Players.LocalPlayer
+local Extras = {}
+
+-- What the server tells about this player besides the save.
+export type Info = { passes: { [string]: boolean }, auto: boolean, friends: number, restricted: boolean, luck: number }
+export type Shell = {
+	gui: ScreenGui,
+	panel: (string) -> Frame,
+	toggle: (Frame) -> (),
+	notice: (string) -> (),
+	openShop: () -> (),
+	busy: () -> boolean, -- a throw is being shown
+}
+
+local st: Logic.State? = nil
+local info: Info = { passes = {}, auto = false, friends = 0, restricted = true, luck = 1 }
+local plot = 0
+local shell: Shell
+
+-- 1234567 -> "1,234,567"
+function Extras.commas(n: number): string
+	local text = string.format("%.0f", n)
+	while true do
+		local new, count = string.gsub(text, "^(%d+)(%d%d%d)", "%1,%2")
+		text = new
+		if count == 0 then
+			return text
+		end
+	end
+end
+
+function Extras.drawPixel(parent: Instance, c: { species: number, tier: number, finish: number }, box: Vector2)
+	local cells, columns, rows = Sprites.cells(c.species, c.tier, true)
+	local px = math.max(1, math.floor(math.min(box.X / columns, box.Y / rows)))
+	local left, bottom = (box.X - columns * px) // 2, box.Y - (box.Y - rows * px) // 2
+	for _, cell in cells do
+		Ui.frame(
+			parent, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
+			PixelModel.finish(Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b)), c.finish, cell.y / rows)
+		)
+	end
+end
+
+-- The dark shape of a creature that was not found yet.
+function Extras.drawShadow(parent: Instance, species: number, tier: number, box: Vector2)
+	local cells, columns, rows = Sprites.silhouette(species, tier)
+	local px = math.max(1, math.floor(math.min(box.X / columns, box.Y / rows)))
+	local left, bottom = (box.X - columns * px) // 2, box.Y - (box.Y - rows * px) // 2
+	for _, cell in cells do
+		Ui.frame(
+			parent, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
+			Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
+		)
+	end
+end
+
+---------------------------------------------------------------- Odds
+local oddsPanel: Frame
+local oddsText: TextLabel
+local function percent(chance: number): string
+	return string.format("%.5g", chance * 100) .. "%"
+end
+local function oddsLines(): string
+	local state = st
+	if not state then
+		return ""
+	end
+	local out = {}
+	local function add(text: string)
+		table.insert(out, text)
+	end
+	local zone = Logic.zoneAt(Logic.distance(state.power, 1))
+	local low, high = info.luck * Logic.flightLuck(0, 1), info.luck * Logic.flightLuck(1, zone)
+	local bit = Config.Bits[state.bit]
+	add("YOUR LUCK NOW: " .. string.format("%.2f", low) .. "x (BAD throw) to " .. string.format("%.2f", high) .. "x (PERFECT, furthest zone)")
+	add("Luck multiplies the weight of 8-Bit and better, and of every mutation. +1 luck is added to the 1.00x you start with. Your " .. bit.name .. " also makes each bit depth " .. bit.luck .. "x as likely as the one below.\n")
+	add("BIT DEPTH          BAD  /  PERFECT")
+	local a, b = Logic.odds(bit.luck, low), Logic.odds(bit.luck, high)
+	for i, tier in Config.Tiers do
+		add(tier.name .. ":  " .. percent(a[i]) .. "  /  " .. percent(b[i]))
+	end
+	for _, group in { { "SIZE", Config.Sizes }, { "FINISH", Config.Finishes } } do
+		local list = group[2] :: { Config.Mutation }
+		local storm = (Logic.event(os.time()))
+		add("\n" .. group[1] :: string .. "          BAD  /  PERFECT")
+		local x, y = Logic.mutationOdds(list, low, storm), Logic.mutationOdds(list, high, storm)
+		add("None:  " .. percent(x[0]) .. "  /  " .. percent(y[0]))
+		for i, m in list do
+			add(m.name .. " (" .. m.mult .. "x cash):  " .. percent(x[i]) .. "  /  " .. percent(y[i]) .. (if m.storm then "  (only during a Luck Storm)" else ""))
+		end
+	end
+	add("\nCREATURES (in the zone you hit)")
+	for z, data in Config.Zones do
+		local total, names = 0, {}
+		for _, sp in Sprites.List do
+			if sp.zone == z then
+				table.insert(names, sp.name)
+				total += Config.SPECIES_CHANCE[#names]
+			end
+		end
+		for i, name in names do
+			names[i] = name .. " " .. percent(Config.SPECIES_CHANCE[i] / total)
+		end
+		add(data.name .. ": " .. table.concat(names, ", "))
+	end
+	local species = Logic.eggSpecies(state)
+	local names = {}
+	for _, id in species do
+		table.insert(names, Sprites.List[id].name)
+	end
+	for _, egg in { { "PIXEL EGG", "pixel" }, { "PRISM EGG (always PRISM)", "prism" } } do
+		add("\n" .. egg[1])
+		for i, chance in Config.Eggs[egg[2]].odds do
+			if chance > 0 then
+				add(Config.Tiers[i].name .. ":  " .. percent(chance))
+			end
+		end
+	end
+	add("\nEGG CREATURES. Odds for each one listed: " .. percent(1 / #species))
+	add(table.concat(names, ", "))
+	add("\nMUTATION RE-ROLL (you keep the better one)")
+	for _, option in Logic.rerollOdds() do
+		add(Logic.mutationName(option.size, option.finish) .. ":  " .. percent(option.chance))
+	end
+	add("\nProbabilities are rounded; the total shown may not be exactly 100%.")
+	return table.concat(out, "\n")
+end
+function Extras.showOdds()
+	oddsText.Text = oddsLines()
+	if not oddsPanel.Visible then
+		shell.toggle(oddsPanel)
+	end
+end
+
+---------------------------------------------------------------- Robux store
+type Card = { button: TextButton, holder: Frame, key: string, pass: boolean, random: boolean, price: string }
+local storePanel: Frame
+local storeButton: TextButton
+local cards: { Card } = {}
+local worthText: { { label: TextLabel, product: Config.Product } } = {}
+
+local function forSale(id: number, random: boolean?): boolean
+	return id ~= 0 and not (random and info.restricted)
+end
+local function buildStore()
+	storePanel = shell.panel("STORE")
+	local list = Ui.scroller(storePanel, UDim2.fromOffset(642, 420), UDim2.fromOffset(12, 52))
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromOffset(306, 116)
+	grid.CellPadding = UDim2.fromOffset(9, 9)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = list
+	local function card(item: any, pass: boolean)
+		if item.id == 0 or item.key == "reroll" then
+			return
+		end
+		local color = PixelModel.rgb(item.color)
+		local holder = Ui.frame(list, UDim2.new(), UDim2.new(), color:Lerp(Ui.DARK, 0.35))
+		holder.LayoutOrder = #cards
+		Ui.outline(holder, 3, color:Lerp(Ui.WHITE, 0.3))
+		Ui.label(holder, UDim2.new(1, -12, 0, 28), UDim2.fromOffset(6, 4), item.name, 19, Ui.WHITE)
+		local text = Ui.label(holder, UDim2.new(1, -16, 0, 36), UDim2.fromOffset(8, 32), item.text, 14, Color3.fromRGB(235, 235, 250))
+		local random = item.random == true
+		if item.reward then
+			table.insert(worthText, { label = text, product = item })
+		end
+		if random then
+			Ui.button(holder, UDim2.fromOffset(74, 32), UDim2.new(0, 8, 1, -40), "ODDS", Ui.DARK, Extras.showOdds).TextSize = 15
+		end
+		local buy = Ui.button(holder, UDim2.new(1, if random then -98 else -16, 0, 32), UDim2.new(0, if random then 90 else 8, 1, -40), "BUY", Ui.GREEN, function()
+			if pass and info.passes[item.key] then
+				return
+			elseif pass then
+				MarketplaceService:PromptGamePassPurchase(player, item.id)
+			else
+				MarketplaceService:PromptProductPurchase(player, item.id)
+			end
+		end)
+		buy.TextSize = 19
+		local entry: Card = { button = buy, holder = holder, key = item.key, pass = pass, random = random, price = "BUY" }
+		table.insert(cards, entry)
+		task.spawn(function() -- the real price, which can differ by region
+			local ok, details = pcall(function()
+				return MarketplaceService:GetProductInfo(item.id, if pass then Enum.InfoType.GamePass else Enum.InfoType.Product)
+			end)
+			if ok and details and details.PriceInRobux then
+				entry.price = "R$ " .. details.PriceInRobux
+			end
+		end)
+	end
+	for _, pass in Config.Passes do
+		card(pass, true)
+	end
+	for _, product in Config.Products do
+		card(product, false)
+	end
+end
+local function drawStore(state: Logic.State)
+	local any = false
+	for _, c in cards do
+		c.holder.Visible = not (c.random and info.restricted)
+		any = any or c.holder.Visible
+		local owned = c.pass and info.passes[c.key]
+		c.button.Text = if owned then "OWNED" else c.price
+		c.button.BackgroundColor3 = if owned then Ui.GREY else Ui.GREEN
+	end
+	for _, w in worthText do
+		local cash, power = Logic.rewardWorth(state, w.product.reward :: Config.Reward)
+		w.label.Text = w.product.text .. "\n" .. (if power > 0 then "+" .. Logic.short(power) .. " POWER" else "+$" .. Logic.short(cash))
+	end
+	storeButton.Visible = any
+end
+
+---------------------------------------------------------------- What came out of an egg, a fusion or a re-roll
+local resultPanel: Frame
+local resultTitle: TextLabel
+local resultBox: Frame
+function Extras.showCatches(title: string, list: { Logic.Catch })
+	resultBox:ClearAllChildren()
+	resultTitle.Text = title
+	for i, c in list do
+		local card = Ui.frame(resultBox, UDim2.fromOffset(196, 300), UDim2.new(0.5, (i - 1 - #list / 2) * 206 + 5, 0, 0), Ui.PANEL)
+		local color = PixelModel.rgb(Config.Tiers[c.tier].color)
+		Ui.outline(card, 4, color)
+		Extras.drawPixel(card, c, Vector2.new(196, 170))
+		Ui.label(card, UDim2.new(1, -8, 0, 24), UDim2.fromOffset(4, 176), Logic.mutationName(c.size, c.finish), 19, Ui.YELLOW)
+		Ui.label(card, UDim2.new(1, -8, 0, 44), UDim2.fromOffset(4, 200), Config.Tiers[c.tier].name .. "\n" .. Sprites.List[c.species].name, 18, color)
+		local bonus = if st then Logic.bonus(st) else 1
+		Ui.label(card, UDim2.new(1, -8, 0, 24), UDim2.fromOffset(4, 248), "$" .. Logic.short(Logic.incomeOf(c.species, c.tier, c.size, c.finish) * bonus) .. "/s", 20, Ui.GREEN)
+		if c.isNew then
+			local tag = Ui.label(card, UDim2.fromOffset(70, 28), UDim2.new(1, -52, 0, -10), "NEW!", 20, Ui.WHITE)
+			tag.BackgroundTransparency = 0
+			tag.BackgroundColor3 = Color3.fromRGB(245, 150, 30)
+			tag.Rotation = 10
+			tag.ZIndex = 3
+		end
+		task.delay((i - 1) * 0.25, function()
+			Juice.punch(card, 0.3)
+			Sfx.play("pop")
+			Sfx.jingle({ c.tier, c.tier + 4, c.tier + 7 }, 0.07, 0.7)
+		end)
+	end
+	if not resultPanel.Visible then
+		shell.toggle(resultPanel)
+	end
+end
+
+---------------------------------------------------------------- Fuse machine
+local fusePanel: Frame
+local fuseList: ScrollingFrame
+local fuseShown = ""
+local function drawFuse(state: Logic.State)
+	local keys = Logic.fusable(state)
+	local shown = ""
+	for _, key in keys do
+		shown ..= key .. "=" .. state.inv[key] .. " "
+	end
+	if shown == fuseShown and #fuseList:GetChildren() > 0 then
+		return
+	end
+	fuseShown = shown
+	fuseList:ClearAllChildren()
+	if #keys == 0 then
+		Ui.label(fuseList, UDim2.fromOffset(600, 80), UDim2.fromOffset(10, 120), "Nothing to fuse yet. Catch " .. Config.FUSE_COUNT .. " of the same pixel first!", 22, Ui.WHITE)
+	end
+	for i = 1, math.min(#keys, 30) do
+		local key = keys[i]
+		local species, tier, size, finish = Logic.parseKey(key)
+		if not species or not tier then
+			continue
+		end
+		local row = Ui.frame(fuseList, UDim2.fromOffset(618, 78), UDim2.fromOffset(2, (i - 1) * 86), Ui.PANEL)
+		local bonus = Logic.bonus(state)
+		for side = 0, 1 do
+			local t = tier + side
+			local spot = Ui.frame(row, UDim2.fromOffset(66, 66), UDim2.fromOffset(8 + side * 230, 6), Ui.DARK)
+			Extras.drawPixel(spot, { species = species, tier = t, finish = finish }, Vector2.new(66, 66))
+			local mutation = Logic.mutationName(size, finish)
+			Ui.label(
+				row, UDim2.fromOffset(142, 70), UDim2.fromOffset(80 + side * 230, 4),
+				(if side == 0 then Config.FUSE_COUNT .. "x " else "") .. (if mutation ~= "" then mutation .. " " else "") .. Config.Tiers[t].name
+					.. "\n$" .. Logic.short(Logic.incomeOf(species, t, size, finish) * bonus) .. "/s",
+				15, PixelModel.rgb(Config.Tiers[t].color)
+			)
+		end
+		Ui.label(row, UDim2.fromOffset(24, 40), UDim2.fromOffset(216, 18), ">", 30, Ui.YELLOW)
+		Ui.button(row, UDim2.fromOffset(136, 56), UDim2.fromOffset(472, 11), "FUSE\nown " .. state.inv[key], Ui.GREEN, function()
+			ActionRemote:FireServer("fuse", key)
+		end).TextSize = 17
+	end
+end
+function Extras.openFuse()
+	Extras.refreshFuse()
+	shell.toggle(fusePanel)
+end
+
+---------------------------------------------------------------- Small things on the screen
+local popup: Frame
+local popupTitle: TextLabel
+local popupPrice: TextLabel
+local popupId = 0
+local popupWanted, aiming = false, false
+local function checkUnlocks(before: Logic.State, now: Logic.State)
+	for _, kind in { "bit", "trainer" } do
+		local cost = Logic.nextCost(now, kind)
+		if cost and before.bit == now.bit and before.trainer == now.trainer and before.cash < cost and now.cash >= cost then
+			popupId += 1
+			local mine = popupId
+			popupTitle.Text = if kind == "bit" then Config.Bits[now.bit + 1].name else Config.Trainers[now.trainer + 1].name
+			popupPrice.Text = "$" .. Logic.short(cost)
+			popupWanted = true
+			popup.Visible = not aiming
+			Juice.punch(popup, 0.6)
+			Sfx.jingle({ 0, 7 }, 0.08, 0.6)
+			task.delay(7, function()
+				if popupId == mine then
+					Extras.hidePopup()
+				end
+			end)
+		end
+	end
+end
+function Extras.hidePopup()
+	popupWanted = false
+	popup.Visible = false
+end
+-- The popup would cover the top of the throw meter.
+function Extras.setAiming(on: boolean)
+	aiming = on
+	popup.Visible = popupWanted and not on
+end
+
+-- Shows very lucky catches of anyone on the server, one after the other.
+local banner: Frame
+local bannerWho: TextLabel
+local bannerWhat: TextLabel
+local bannerChance: TextLabel
+local lucky: { { who: string, catch: Logic.Catch } } = {}
+function Extras.lucky(who: string, catch: Logic.Catch)
+	if #lucky < 4 then
+		table.insert(lucky, { who = who, catch = catch })
+	end
+end
+local function showLucky()
+	while true do
+		local item = lucky[1]
+		if item and not aiming and not popup.Visible and not shell.busy() then
+			table.remove(lucky, 1)
+			local c = item.catch
+			local mutation = Logic.mutationName(c.size, c.finish)
+			bannerWho.Text = item.who .. " CAUGHT"
+			bannerWhat.Text = (if mutation ~= "" then mutation .. " " else "") .. Config.Tiers[c.tier].name .. " " .. Sprites.List[c.species].name
+			bannerWhat.TextColor3 = PixelModel.rgb((Config.Finishes[c.finish] or Config.Sizes[c.size] or Config.Tiers[c.tier] :: any).color)
+			bannerChance.Text = "1 IN " .. Logic.short(math.floor(1 / c.chance + 0.5))
+			banner.Visible = true
+			Juice.punch(banner, 0.5)
+			Sfx.jingle({ 12, 9, 12, 16 }, 0.09, 0.6)
+			local ends = os.clock() + 5
+			while os.clock() < ends and not aiming and not shell.busy() do
+				task.wait(0.1)
+			end
+			banner.Visible = false
+		end
+		task.wait(0.3)
+	end
+end
+
+local reroll: Frame? = nil
+local rerollId = 0
+-- Offers a new mutation for the pixel that was just caught.
+function Extras.offerReroll(on: boolean)
+	local offer = reroll
+	if not offer then
+		return
+	end
+	rerollId += 1
+	local mine = rerollId
+	offer.Visible = on and not info.restricted
+	if on then
+		task.delay(9, function()
+			if rerollId == mine then
+				offer.Visible = false
+			end
+		end)
+	end
+end
+
+local function invite()
+	local ok, can = pcall(function()
+		return SocialService:CanSendGameInviteAsync(player)
+	end)
+	if ok and can then
+		pcall(function()
+			SocialService:PromptGameInvite(player)
+		end)
+	else
+		shell.notice("Invites do not work on this device right now")
+	end
+end
+
+local stormOn = false
+local chips: { storm: TextLabel, server: TextLabel }
+local function everySecond()
+	local now = os.time()
+	local on, left = Logic.event(now)
+	chips.storm.Text = if on then "LUCK STORM! +1 LUCK " .. Ui.clock(left) else "LUCK STORM IN " .. Ui.clock(left)
+	chips.storm.BackgroundColor3 = if on then Color3.fromRGB(40, 150, 80) else Ui.DARK
+	if on and not stormOn then
+		shell.notice("LUCK STORM! +1 LUCK FOR EVERYONE")
+		Juice.punch(chips.storm, 1.5)
+		Sfx.jingle({ 0, 4, 7, 12 }, 0.08, 0.7)
+	end
+	stormOn = on
+	local serverLeft = ((workspace:GetAttribute("ServerLuck") :: number?) or 0) - now
+	chips.server.Visible = serverLeft > 0
+	chips.server.Text = "SERVER LUCK +1  " .. Ui.clock(serverLeft)
+	local state = st
+	local map = workspace:FindFirstChild("Map")
+	local sign = if map then map:FindFirstChild("Chest" .. plot, true) else nil
+	if state and sign and sign:IsA("TextLabel") then
+		sign.Text = if now >= state.chestAt then "FREE CHEST\nReady to open!" else "FREE CHEST\n" .. Ui.clock(state.chestAt - now)
+	end
+end
+-- Green bits rain down around the camera during the storm.
+local function rain()
+	local camera = workspace.CurrentCamera
+	if stormOn and camera then
+		local at = camera.CFrame * Vector3.new(math.random(-22, 22), 0, -math.random(14, 40))
+		Juice.burst(Vector3.new(at.X, math.max(at.Y, 4) + 12, at.Z), { Ui.GREEN, Color3.fromRGB(190, 255, 120) }, 1, 3, 0.5, true)
+	end
+end
+
+local function setPlot(new: number)
+	plot = new
+	local map = workspace:WaitForChild("Map")
+	for _, d in map:GetDescendants() do
+		if d:IsA("ProximityPrompt") then
+			d.Enabled = d:GetAttribute("Plot") == new -- only the stalls on your own plot
+		end
+	end
+end
+
+---------------------------------------------------------------- Start
+function Extras.start(with: Shell)
+	shell = with
+	local gui = with.gui
+	oddsPanel = with.panel("ODDS")
+	local scroll = Ui.scroller(oddsPanel, UDim2.fromOffset(640, 416), UDim2.fromOffset(12, 54))
+	oddsText = Ui.label(scroll, UDim2.fromOffset(616, 0), UDim2.fromOffset(4, 0), "", 16, Ui.WHITE)
+	oddsText.AutomaticSize = Enum.AutomaticSize.Y
+	oddsText.TextXAlignment = Enum.TextXAlignment.Left
+	oddsText.TextYAlignment = Enum.TextYAlignment.Top
+	buildStore()
+
+	resultPanel = with.panel("")
+	resultTitle = Ui.label(resultPanel, UDim2.new(1, -110, 0, 40), UDim2.fromOffset(55, 6), "", 22, Ui.YELLOW)
+	resultBox = Ui.frame(resultPanel, UDim2.new(1, -20, 0, 310), UDim2.fromOffset(10, 66), Ui.DARK)
+	Ui.button(resultPanel, UDim2.fromOffset(200, 54), UDim2.new(0.5, -100, 1, -70), "NICE!", Ui.GREEN, function()
+		shell.toggle(resultPanel)
+	end)
+
+	fusePanel = with.panel("FUSE")
+	Ui.label(fusePanel, UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 48), Config.FUSE_COUNT .. " of the same pixel become 1 of the next bit depth", 16, Ui.WHITE)
+	fuseList = Ui.scroller(fusePanel, UDim2.fromOffset(640, 390), UDim2.fromOffset(12, 80))
+
+	storeButton = Ui.iconButton(gui, UDim2.new(1, -188, 0.5, -150), "store", "STORE", Color3.fromRGB(30, 110, 70), function()
+		shell.toggle(storePanel)
+	end)
+	storeButton.Visible = false
+	Ui.iconButton(gui, UDim2.new(1, -98, 0.5, 30), "friends", "INVITE\n+" .. Config.FRIEND_BONUS * 100 .. "% CASH", Ui.PANEL, invite).TextSize = 14
+
+	popup = Ui.frame(gui, UDim2.fromOffset(400, 86), UDim2.new(0.5, -200, 0, 130), Ui.DARK)
+	popup.Visible = false
+	popup.ZIndex = 4
+	Ui.outline(popup, 3, Ui.PINK)
+	Ui.label(popup, UDim2.fromOffset(250, 22), UDim2.fromOffset(8, 6), "YOU CAN NOW BUY", 15, Ui.WHITE)
+	popupTitle = Ui.label(popup, UDim2.fromOffset(250, 28), UDim2.fromOffset(8, 28), "", 22, Ui.YELLOW)
+	popupPrice = Ui.label(popup, UDim2.fromOffset(250, 24), UDim2.fromOffset(8, 56), "", 19, Ui.GREEN)
+	Ui.button(popup, UDim2.fromOffset(118, 52), UDim2.fromOffset(268, 17), "SHOP", Ui.GREEN, function()
+		Extras.hidePopup()
+		shell.openShop()
+	end)
+
+	banner = Ui.frame(gui, UDim2.fromOffset(520, 108), UDim2.new(0.5, -260, 0, 128), Color3.fromRGB(28, 120, 80))
+	banner.Visible = false
+	banner.ZIndex = 4
+	Ui.outline(banner, 4, Color3.fromRGB(110, 255, 150))
+	Ui.icon(banner, "luck", 11, UDim2.fromOffset(8, 10))
+	bannerWho = Ui.label(banner, UDim2.fromOffset(400, 24), UDim2.fromOffset(108, 8), "", 18, Ui.WHITE)
+	bannerWhat = Ui.label(Ui.frame(banner, UDim2.fromOffset(400, 38), UDim2.fromOffset(108, 34), Ui.DARK), UDim2.fromScale(1, 1), UDim2.new(), "", 21, Ui.WHITE)
+	bannerChance = Ui.label(banner, UDim2.fromOffset(400, 28), UDim2.fromOffset(108, 76), "", 24, Ui.YELLOW)
+	local tag = Ui.label(banner, UDim2.fromOffset(150, 30), UDim2.new(1, -110, 0, -18), "INSANE LUCK!", 17, Ui.WHITE)
+	tag.BackgroundTransparency = 0
+	tag.BackgroundColor3 = Color3.fromRGB(30, 170, 200)
+	tag.Rotation = 6
+	tag.ZIndex = 3
+	Ui.outline(tag, 3)
+	task.spawn(showLucky)
+
+	for _, product in Config.Products do
+		if product.key == "reroll" and product.id ~= 0 then
+			local offer = Ui.frame(gui, UDim2.fromOffset(400, 46), UDim2.new(0.5, -200, 1, -160), Ui.DARK)
+			offer.BackgroundTransparency = 1
+			offer.Visible = false
+			local buy = Ui.button(offer, UDim2.fromOffset(300, 46), UDim2.new(), "RE-ROLL MUTATION", PixelModel.rgb(product.color), function()
+				MarketplaceService:PromptProductPurchase(player, product.id)
+			end)
+			buy.TextSize = 18
+			task.spawn(function()
+				local ok, details = pcall(function()
+					return MarketplaceService:GetProductInfo(product.id, Enum.InfoType.Product)
+				end)
+				if ok and details and details.PriceInRobux then
+					buy.Text = "RE-ROLL MUTATION  R$ " .. details.PriceInRobux
+				end
+			end)
+			Ui.button(offer, UDim2.fromOffset(88, 46), UDim2.fromOffset(312, 0), "ODDS", Ui.DARK, Extras.showOdds).TextSize = 18
+			reroll = offer
+		end
+	end
+
+	local function chip(y: number, color: Color3): TextLabel
+		local t = Ui.label(gui, UDim2.fromOffset(250, 30), UDim2.new(1, -264, 0, y), "", 15, Ui.WHITE)
+		t.BackgroundTransparency = 0.15
+		t.BackgroundColor3 = color
+		Ui.outline(t, 2)
+		return t
+	end
+	chips = { storm = chip(10, Ui.DARK), server = chip(46, Color3.fromRGB(40, 150, 80)) }
+	task.spawn(function()
+		while true do
+			everySecond()
+			for _ = 1, 8 do
+				task.wait(0.125)
+				rain()
+			end
+		end
+	end)
+
+	ProximityPromptService.PromptTriggered:Connect(function(prompt)
+		local kind = prompt:GetAttribute("Kind")
+		if prompt:GetAttribute("Plot") ~= plot then
+			return
+		elseif kind == "fuse" then
+			Extras.openFuse()
+		elseif kind == "shop" then
+			shell.openShop()
+		elseif kind == "sell" or kind == "chest" then
+			ActionRemote:FireServer(kind)
+		end
+	end)
+
+	pcall(function()
+		TextChatService.OnIncomingMessage = function(message: TextChatMessage)
+			local from = if message.TextSource then Players:GetPlayerByUserId(message.TextSource.UserId) else nil
+			local look = Instance.new("TextChatMessageProperties")
+			if from and from:GetAttribute("VIP") then
+				look.PrefixText = "<font color='#FFC83C'>[VIP]</font> " .. message.PrefixText
+			end
+			return look
+		end
+	end)
+end
+
+function Extras.update(state: Logic.State, with: Info, newPlot: number)
+	local before = st
+	st, info = state, with
+	if newPlot ~= plot then
+		task.spawn(setPlot, newPlot)
+	end
+	drawStore(state)
+	if fusePanel.Visible then
+		drawFuse(state)
+	end
+	if oddsPanel.Visible then
+		oddsText.Text = oddsLines()
+	end
+	if before and state.tutorial >= #Config.Tutorial then
+		checkUnlocks(before, state)
+	end
+end
+function Extras.refreshFuse()
+	if st then
+		drawFuse(st)
+	end
+end
+function Extras.luck(): number
+	return info.luck
+end
+function Extras.forSale(key: string): number? -- the pass id, if it is on sale for this player
+	for _, pass in Config.Passes do
+		if pass.key == key and forSale(pass.id, pass.random) then
+			return pass.id
+		end
+	end
+	return nil
+end
+
+return Extras
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="38">
+          <Properties>
+            <string name="Name">Ui</string>
+            <string name="Source"><![CDATA[--!strict
+-- Interface pieces every window is made of, and the pixel icons.
+local Juice = require(script.Parent:WaitForChild("Juice"))
+
+local Ui = {}
+
+Ui.DARK = Color3.fromRGB(28, 28, 46)
+Ui.PANEL = Color3.fromRGB(44, 44, 70)
+Ui.WHITE = Color3.new(1, 1, 1)
+Ui.GREEN = Color3.fromRGB(80, 220, 110)
+Ui.YELLOW = Color3.fromRGB(255, 210, 60)
+Ui.PINK = Color3.fromRGB(255, 85, 150)
+Ui.BLUE = Color3.fromRGB(80, 150, 255)
+Ui.GREY = Color3.fromRGB(110, 110, 125)
+
+function Ui.frame(parent: Instance, size: UDim2, pos: UDim2, color: Color3): Frame
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.Position = pos
+	f.BackgroundColor3 = color
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	return f
+end
+
+function Ui.outline(o: GuiObject, thickness: number, color: Color3?)
+	local s = Instance.new("UIStroke")
+	s.Thickness = thickness
+	s.Color = color or Color3.new(0, 0, 0)
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = o
+end
+
+function Ui.label(parent: Instance, size: UDim2, pos: UDim2, text: string, textSize: number, color: Color3): TextLabel
+	local t = Instance.new("TextLabel")
+	t.Size = size
+	t.Position = pos
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.Arcade
+	t.TextSize = textSize
+	t.TextColor3 = color
+	t.TextStrokeTransparency = 0.3
+	t.TextWrapped = true
+	t.Text = text
+	t.Parent = parent
+	return t
+end
+
+function Ui.button(parent: Instance, size: UDim2, pos: UDim2, text: string, color: Color3, onClick: () -> ()): TextButton
+	local b = Instance.new("TextButton")
+	b.Size = size
+	b.Position = pos
+	b.BackgroundColor3 = color
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.Arcade
+	b.TextSize = 22
+	b.TextColor3 = Ui.WHITE
+	b.TextStrokeTransparency = 0.3
+	b.TextWrapped = true
+	b.Text = text
+	b.Parent = parent
+	Ui.outline(b, 3)
+	b.Activated:Connect(function()
+		Juice.punch(b, 0.85)
+		onClick()
+	end)
+	return b
+end
+
+function Ui.scroller(parent: Instance, size: UDim2, pos: UDim2): ScrollingFrame
+	local s = Instance.new("ScrollingFrame")
+	s.Size = size
+	s.Position = pos
+	s.BackgroundTransparency = 1
+	s.BorderSizePixel = 0
+	s.ScrollBarThickness = 8
+	s.ScrollingDirection = Enum.ScrollingDirection.Y
+	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	s.CanvasSize = UDim2.new()
+	s.Parent = parent
+	return s
+end
+
+local INK: { [string]: Color3 } = {
+	w = Color3.fromRGB(250, 250, 255), k = Color3.fromRGB(30, 26, 44), y = Color3.fromRGB(255, 205, 60),
+	o = Color3.fromRGB(240, 140, 40), g = Color3.fromRGB(70, 210, 100), d = Color3.fromRGB(30, 130, 70),
+	b = Color3.fromRGB(90, 190, 255), r = Color3.fromRGB(240, 70, 80), p = Color3.fromRGB(180, 100, 255),
+	s = Color3.fromRGB(250, 195, 150),
+}
+local ICONS: { [string]: { string } } = {
+	shop = { "..kkkk..", ".k....k.", "wwwwwwww", "wrwrwrww", ".wrwrwr.", ".wwwwww.", "..k..k..", "..k..k.." },
+	index = { "bbbbbbb.", "bwwwwwbk", "bwkkkwbk", "bwwwwwbk", "bwkkwwbk", "bwwwwwbk", "bbbbbbbk", ".kkkkkkk" },
+	sell = { "..yyyy..", ".ykkkky.", "yykyyyyy", "yykkkkyy", "yyyyykyy", ".ykkkky.", "..yyyy..", "........" },
+	fuse = { "b......r", ".b....r.", "..b..r..", "...yy...", "..yyyy..", "..yyyy..", "...yy...", "...pp..." },
+	home = { "...rr...", "..rrrr..", ".rrrrrr.", "rrrrrrrr", ".wwwwww.", ".wwkkww.", ".wbkkww.", ".wwkkww." },
+	reboot = { "..gggg.g", ".g....gg", "g....ggg", "g.......", ".......g", "ggg....g", "gg....g.", "g.gggg.." },
+	daily = { "..r..r..", "...rr...", "wwwrrwww", "wwwrrwww", "rrrrrrrr", "wwwrrwww", "wwwrrwww", "wwwrrwww" },
+	store = { "..gggg..", ".gwwwwg.", "gwwggwwg", "gwgddgwg", "gwgddgwg", "gwwggwwg", ".gwwwwg.", "..gggg.." },
+	friends = { ".ss.....", ".ss..ss.", ".....ss.", "bbb.....", "bbb.rrrr", "bbb.rrrr", "k.k.k..k", "k.k.k..k" },
+	pixels = { ".g....g.", "gggggggg", "gkggggkg", "gggggggg", "ggkkkkgg", ".gggggg.", ".gg..gg.", "........" },
+	luck = { ".gg.gg..", "ggggggg.", "ggggggg.", ".ggggg..", "ggggggg.", "ggggggg.", ".gg.gg.d", "......d." },
+}
+
+function Ui.icon(parent: Instance, name: string, pixel: number, pos: UDim2): Frame
+	local holder = Ui.frame(parent, UDim2.fromOffset(pixel * 8, pixel * 8), pos, Ui.DARK)
+	holder.BackgroundTransparency = 1
+	for y, row in ICONS[name] do
+		local x = 1
+		while x <= #row do
+			local ch, width = string.sub(row, x, x), 1
+			while x + width <= #row and string.sub(row, x + width, x + width) == ch do
+				width += 1
+			end
+			if ch ~= "." then
+				Ui.frame(holder, UDim2.fromOffset(width * pixel, pixel), UDim2.fromOffset((x - 1) * pixel, (y - 1) * pixel), INK[ch])
+			end
+			x += width
+		end
+	end
+	return holder
+end
+
+-- Square button with a picture and a word under it.
+function Ui.iconButton(parent: Instance, pos: UDim2, icon: string, text: string, color: Color3, onClick: () -> ()): TextButton
+	local b = Ui.button(parent, UDim2.fromOffset(84, 84), pos, text, color, onClick)
+	b.TextSize = 17
+	b.TextYAlignment = Enum.TextYAlignment.Bottom
+	local pad = Instance.new("UIPadding")
+	pad.PaddingBottom = UDim.new(0, 4)
+	pad.Parent = b
+	Ui.icon(b, icon, 5, UDim2.new(0.5, -20, 0, 6))
+	return b
+end
+
+function Ui.clock(seconds: number): string
+	local s = math.max(0, math.floor(seconds))
+	if s >= 3600 then
+		return s // 3600 .. "h " .. s % 3600 // 60 .. "m"
+	end
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+return Ui
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="39">
+          <Properties>
+            <string name="Name">Index</string>
+            <string name="Source"><![CDATA[--!strict
+-- PIXEL INDEX window: one page for normal pixels and one for every finish, with rewards to claim.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Logic = require(Shared:WaitForChild("Logic"))
+local PixelModel = require(Shared:WaitForChild("PixelModel"))
+local Sprites = require(Shared:WaitForChild("Sprites"))
+local Extras = require(script.Parent:WaitForChild("Extras"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local ActionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Action") :: RemoteEvent
+
+local Index = {}
+local LOOK = 4 -- finishes are shown on the creature at this bit depth
+local COLUMNS = 4
+local CARD = Vector2.new(116, 118)
+
+Index.order = {} :: { { number } } -- creature ids of each zone
+for zone = 1, #Config.Zones do
+	Index.order[zone] = {}
+end
+for id, sp in Sprites.List do
+	table.insert(Index.order[sp.zone], id)
+end
+
+export type Aim = { get: () -> number, set: (number) -> () }
+local st: Logic.State? = nil
+local shell: Extras.Shell
+local aim: Aim
+local panel: Frame
+local grid: ScrollingFrame
+local info: TextLabel
+local claimAll: TextButton
+local side: Frame
+local buttonBadge: TextLabel
+local pageButtons: { [number]: TextButton } = {}
+local pageBadges: { [number]: TextLabel } = {}
+local tierButtons: { TextButton } = {}
+local tierBadges: { TextLabel } = {}
+local cards: { [string]: { badge: TextLabel, card: TextButton } } = {}
+local page, tier = 0, 1 -- page 0 = normal pixels, otherwise the number of a finish
+local chosen = ""
+local drawn = 0
+local count = -1 -- entries when the page was drawn
+
+local function badge(parent: Instance): TextLabel
+	local b = Ui.label(parent, UDim2.fromOffset(24, 24), UDim2.new(1, -15, 0, -9), "!", 18, Ui.WHITE)
+	b.BackgroundTransparency = 0
+	b.BackgroundColor3 = Color3.fromRGB(235, 40, 50)
+	b.ZIndex = 4
+	b.Visible = false
+	Ui.outline(b, 2)
+	return b
+end
+
+local function keyOf(species: number): string
+	return if page == 0 then Logic.key(species, tier) else Logic.finishKey(species, page)
+end
+local function has(state: Logic.State, key: string): boolean
+	return state.index[key] == true or state.special[key] == true
+end
+local function oneIn(state: Logic.State, key: string): string
+	local chance = Logic.entryChance(key, Config.Bits[state.bit].luck, Extras.luck(), (Logic.event(os.time())))
+	return if chance > 0 then "1 IN " .. Logic.short(math.max(1, math.floor(1 / chance + 0.5))) else "IN A STORM"
+end
+local function size(t: { [string]: boolean }): number
+	local n = 0
+	for _ in t do
+		n += 1
+	end
+	return n
+end
+
+local function drawSide(state: Logic.State)
+	side:ClearAllChildren()
+	Ui.outline(side, 3, Ui.BLUE)
+	local species, finish = Logic.parseFinish(chosen)
+	local look = LOOK
+	if not species then
+		local a, b = Logic.parseKey(chosen)
+		species, look = a, b or 1
+	end
+	if not species then
+		Ui.label(side, UDim2.new(1, -16, 0, 80), UDim2.fromOffset(8, 130), "Tap a pixel to see more", 18, Ui.WHITE)
+		return
+	end
+	local found = has(state, chosen)
+	local color = if finish then PixelModel.rgb(Config.Finishes[finish].color) else PixelModel.rgb(Config.Tiers[look].color)
+	Ui.label(side, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 6), oneIn(state, chosen), 19, Ui.YELLOW)
+	local box = Ui.frame(side, UDim2.fromOffset(176, 150), UDim2.fromOffset(8, 34), color:Lerp(Ui.DARK, 0.5))
+	if found then
+		Extras.drawPixel(box, { species = species, tier = look, finish = finish or 0 }, Vector2.new(176, 150))
+	else
+		Extras.drawShadow(box, species, look, Vector2.new(176, 150))
+	end
+	Ui.label(side, UDim2.new(1, -8, 0, 26), UDim2.fromOffset(4, 188), if found then Sprites.List[species].name else "???", 21, color)
+	Ui.label(side, UDim2.new(1, -8, 0, 20), UDim2.fromOffset(4, 214), if finish then Config.Finishes[finish].name .. " (any bits)" else Config.Tiers[look].name, 14, color)
+	local income = Logic.incomeOf(species, look, 0, finish) * Logic.bonus(state)
+	Ui.label(side, UDim2.new(1, -8, 0, 22), UDim2.fromOffset(4, 234), (if finish then Config.Tiers[LOOK].name .. ": " else "") .. "$" .. Logic.short(income) .. "/s", 17, Ui.GREEN)
+	Ui.label(side, UDim2.new(1, -8, 0, 20), UDim2.fromOffset(4, 268), "REWARD", 16, Ui.WHITE)
+	Ui.label(side, UDim2.new(1, -8, 0, 44), UDim2.fromOffset(4, 288), "+$" .. Logic.short(Logic.entryCash(state, chosen)) .. (if finish then "\n+" .. Config.FINISH_POWER * 100 .. "% POWER" else ""), 18, Ui.GREEN)
+	local ready = state.fresh[chosen] == true
+	Ui.button(side, UDim2.new(1, -16, 0, 50), UDim2.new(0, 8, 1, -58), if ready then "CLAIM" elseif found then "CLAIMED" else "NOT FOUND", if ready then Ui.GREEN else Ui.GREY, function()
+		if ready then
+			ActionRemote:FireServer("claim", chosen)
+		end
+	end)
+end
+
+-- Everything that changes without a new page: badges, totals and the claim buttons.
+local function refresh(state: Logic.State)
+	local waiting: { [string]: number } = {}
+	for key in state.fresh do
+		local _, finish = Logic.parseFinish(key)
+		local _, depth = Logic.parseKey(key)
+		local where = if finish then "p" .. finish else "t" .. (depth or 1)
+		waiting[where] = (waiting[where] or 0) + 1
+		waiting.p0 = (waiting.p0 or 0) + (if finish then 0 else 1)
+	end
+	for i, b in pageBadges do
+		b.Visible = (waiting["p" .. i] or 0) > 0
+		pageButtons[i].Size = UDim2.fromOffset(if page == i then 130 else 118, 54)
+	end
+	for i, b in tierBadges do
+		b.Visible = (waiting["t" .. i] or 0) > 0
+		tierButtons[i].BackgroundTransparency = if tier == i then 0 else 0.45
+	end
+	for key, c in cards do
+		c.badge.Visible = state.fresh[key] == true
+	end
+	local ready = size(state.fresh)
+	claimAll.Text = if ready > 0 then "CLAIM ALL " .. ready else "ALL CLAIMED"
+	claimAll.BackgroundColor3 = if ready > 0 then Ui.GREEN else Ui.GREY
+	if page == 0 then
+		info.Text = "Found " .. size(state.index) .. "/" .. #Sprites.List * #Config.Tiers .. "\nZones: +" .. math.floor((Logic.indexBonus(state) - 1) * 100 + 0.5) .. "% cash and Power"
+	else
+		local found = 0
+		for id in Sprites.List do
+			found += if state.special[Logic.finishKey(id, page)] then 1 else 0
+		end
+		info.Text = Config.Finishes[page].name .. " " .. found .. "/" .. #Sprites.List .. "\nAll finishes: +" .. math.floor((Logic.finishBonus(state) - 1) * 100 + 0.5) .. "% Power"
+	end
+	drawSide(state)
+end
+
+local function draw()
+	local state = st
+	if not state then
+		return
+	end
+	drawn += 1
+	local mine = drawn
+	count = size(state.index) + size(state.special)
+	grid:ClearAllChildren()
+	cards = {}
+	grid.Position = UDim2.fromOffset(146, if page == 0 then 100 else 56)
+	grid.Size = UDim2.fromOffset(500, if page == 0 then 304 else 348)
+	for i, b in tierButtons do
+		b.Visible = page == 0
+	end
+	local found, seen = Logic.zonesFound(state)
+	local reach = Logic.zoneAt(Logic.distance(state.power, 1))
+	local tops, y = {}, 0
+	for zone, ids in Index.order do
+		tops[zone] = y + 40
+		local have = found[zone]
+		if page > 0 then
+			have = 0
+			for _, id in ids do
+				have += if state.special[Logic.finishKey(id, page)] then 1 else 0
+			end
+		end
+		local done = have >= #ids
+		local strip = Ui.frame(grid, UDim2.fromOffset(484, 34), UDim2.fromOffset(2, y), if done then Color3.fromRGB(38, 92, 58) else Ui.PANEL)
+		local title = Ui.label(
+			strip, UDim2.new(1, -140, 1, 0), UDim2.fromOffset(8, 0),
+			Config.Zones[zone].name .. " " .. have .. "/" .. #ids .. (if page > 0 then "" elseif done then "  +" .. Config.INDEX_BONUS * 100 .. "%" else "  all: +" .. Config.INDEX_BONUS * 100 .. "%"),
+			16, if done then Ui.GREEN else Ui.WHITE
+		)
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		if zone <= reach then
+			local here = aim.get() == zone
+			Ui.button(strip, UDim2.fromOffset(126, 26), UDim2.new(1, -130, 0, 4), if here then "AIMING HERE" else "THROW HERE", if here then Ui.PINK else Ui.BLUE, function()
+				aim.set(if here then 0 else zone)
+				shell.toggle(panel)
+			end).TextSize = 13
+		end
+		y += 40 + math.ceil(#ids / COLUMNS) * (CARD.Y + 8) + 6
+	end
+	refresh(state)
+	task.spawn(function()
+		local made = 0
+		for zone, ids in Index.order do
+			for i, id in ids do
+				local key = keyOf(id)
+				local mineToo, color = has(state, key), if page == 0 then PixelModel.rgb(Config.Tiers[tier].color) else PixelModel.rgb(Config.Finishes[page].color)
+				local card = Ui.button(grid, UDim2.fromOffset(CARD.X, CARD.Y), UDim2.fromOffset(2 + (i - 1) % COLUMNS * (CARD.X + 7), tops[zone] + (i - 1) // COLUMNS * (CARD.Y + 8)), "", color:Lerp(Ui.DARK, if mineToo then 0.6 else 0.5), function()
+					chosen = key
+					Sfx.play("ping", 5, 0.4)
+					if st then
+						drawSide(st)
+					end
+				end)
+				Ui.label(card, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 4), oneIn(state, key), 13, Ui.YELLOW)
+				local box = Ui.frame(card, UDim2.fromOffset(CARD.X, 76), UDim2.fromOffset(0, 20), Ui.DARK)
+				box.BackgroundTransparency = 1
+				if mineToo then
+					Extras.drawPixel(box, { species = id, tier = if page == 0 then tier else LOOK, finish = page }, Vector2.new(CARD.X, 72))
+				else
+					Extras.drawShadow(box, id, if page == 0 then tier else LOOK, Vector2.new(CARD.X, 72))
+				end
+				-- Found at any bit depth counts for the zone, so the name shows on every page.
+				Ui.label(card, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 98), if seen[id] then Sprites.List[id].name else "???", 13, if seen[id] then Ui.WHITE else Ui.PINK)
+				local mark = badge(card)
+				mark.Position = UDim2.new(1, -26, 0, 2)
+				mark.Visible = (st or state).fresh[key] == true
+				cards[key] = { badge = mark, card = card }
+				made += 1
+				if made % 4 == 0 then -- spread the work so phones do not stutter
+					task.wait()
+					if drawn ~= mine then
+						return -- another page was opened
+					end
+				end
+			end
+		end
+	end)
+end
+
+function Index.start(with: Extras.Shell, aiming: Aim)
+	shell, aim = with, aiming
+	panel = shell.panel("PIXEL INDEX")
+	panel.Size = UDim2.fromOffset(860, 480)
+	panel.Position = UDim2.new(0.5, -430, 0.5, -230)
+	for i = 0, #Config.Finishes do
+		local name = if i == 0 then "NORMAL" else Config.Finishes[i].name
+		local color = if i == 0 then Ui.BLUE else PixelModel.rgb(Config.Finishes[i].color):Lerp(Color3.new(0, 0, 0), 0.25)
+		pageButtons[i] = Ui.button(panel, UDim2.fromOffset(118, 54), UDim2.fromOffset(10, 56 + i * 66), name, color, function()
+			page, chosen = i, ""
+			Sfx.play("ping", i * 2, 0.5)
+			draw()
+		end)
+		pageButtons[i].TextSize = 18
+		pageBadges[i] = badge(pageButtons[i])
+	end
+	for i, t in Config.Tiers do
+		tierButtons[i] = Ui.button(panel, UDim2.fromOffset(65, 34), UDim2.fromOffset(148 + (i - 1) * 70.5, 56), t.name, PixelModel.rgb(t.color):Lerp(Color3.new(0, 0, 0), 0.35), function()
+			tier, chosen = i, ""
+			Sfx.play("ping", i * 2 - 8, 0.5)
+			draw()
+		end)
+		tierButtons[i].TextSize = 15
+		tierBadges[i] = badge(tierButtons[i])
+	end
+	grid = Ui.scroller(panel, UDim2.fromOffset(500, 304), UDim2.fromOffset(146, 100))
+	local foot = Ui.frame(panel, UDim2.fromOffset(500, 56), UDim2.fromOffset(146, 412), Ui.PANEL)
+	info = Ui.label(foot, UDim2.fromOffset(300, 56), UDim2.fromOffset(8, 0), "", 16, Ui.WHITE)
+	info.TextXAlignment = Enum.TextXAlignment.Left
+	claimAll = Ui.button(foot, UDim2.fromOffset(176, 44), UDim2.fromOffset(318, 6), "", Ui.GREEN, function()
+		ActionRemote:FireServer("claim", "all")
+	end)
+	claimAll.TextSize = 18
+	side = Ui.frame(panel, UDim2.fromOffset(192, 396), UDim2.fromOffset(658, 56), Ui.PANEL)
+	Ui.label(panel, UDim2.fromOffset(192, 14), UDim2.fromOffset(658, 456), "Odds: BAD throw in that zone", 10, Ui.WHITE)
+	local open = Ui.iconButton(shell.gui, UDim2.new(0, 104, 0.5, -150), "index", "INDEX", Ui.PINK, function()
+		if not panel.Visible then
+			draw()
+		end
+		shell.toggle(panel)
+	end)
+	buttonBadge = badge(open)
+end
+
+function Index.update(state: Logic.State)
+	local before = st
+	st = state
+	buttonBadge.Visible = next(state.fresh) ~= nil
+	if not panel.Visible then
+		return
+	elseif size(state.index) + size(state.special) ~= count then
+		draw()
+	elseif not before or size(before.fresh) ~= size(state.fresh) then
+		refresh(state)
+	end
+end
+
+return Index
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="40">
+          <Properties>
+            <string name="Name">Pixels</string>
+            <string name="Source"><![CDATA[--!strict
+-- MY PIXELS window: what stands on the rack, what is in the bag, what is spare. And the bag bar on PCs.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Logic = require(Shared:WaitForChild("Logic"))
+local PixelModel = require(Shared:WaitForChild("PixelModel"))
+local Sprites = require(Shared:WaitForChild("Sprites"))
+local Extras = require(script.Parent:WaitForChild("Extras"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local ActionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Action") :: RemoteEvent
+
+local Pixels = {}
+local MAX_SPARES = 40 -- rows; more would only slow phones down
+local BAR = 5
+
+local st: Logic.State? = nil
+local panel: Frame
+local list: ScrollingFrame
+local count: TextLabel
+local sellSpares: TextButton
+local bar: Frame
+local shown = ""
+local barShown = ""
+
+local function describe(key: string): (string, string, Color3, { species: number, tier: number, finish: number })
+	local species, tier, size, finish = Logic.parseKey(key)
+	local t = Config.Tiers[tier or 1]
+	return Logic.mutationName(size, finish), t.name .. " " .. Sprites.List[species or 1].name, PixelModel.rgb(t.color),
+		{ species = species or 1, tier = tier or 1, finish = finish }
+end
+
+type Row = { key: string, amount: number }
+-- Bag and spares, best first.
+local function split(state: Logic.State): ({ Row }, { Row }, { Row })
+	local rack, bag, spare = {}, {}, {}
+	local used: { [string]: number } = {}
+	for _, e in Logic.pen(state) do
+		table.insert(rack, { key = e.key, amount = 1 })
+		used[e.key] = (used[e.key] or 0) + 1
+	end
+	for key, owned in state.inv do
+		local kept = state.bag[key] or 0
+		if kept > 0 then
+			table.insert(bag, { key = key, amount = kept })
+		end
+		local left = owned - kept - (used[key] or 0)
+		if left > 0 then
+			table.insert(spare, { key = key, amount = left })
+		end
+	end
+	local function better(a: Row, b: Row): boolean
+		local x, y = Logic.priceOf(state, a.key), Logic.priceOf(state, b.key)
+		return if x ~= y then x > y else a.key < b.key
+	end
+	table.sort(bag, better)
+	table.sort(spare, better)
+	return rack, bag, spare
+end
+
+local function draw(state: Logic.State)
+	local rack, bag, spare = split(state)
+	local parts = { tostring(Logic.bonus(state)), tostring(state.slots) }
+	for i, group in { rack, bag, spare } do
+		table.insert(parts, "|" .. i)
+		for _, row in group do
+			table.insert(parts, row.key .. "x" .. row.amount)
+		end
+	end
+	local now = table.concat(parts, " ")
+	if now == shown then
+		return
+	end
+	shown = now
+	list:ClearAllChildren()
+	count.Text = "ON YOUR RACK  " .. #rack .. "/" .. state.slots
+	local value, spares = Logic.sellValue(state)
+	sellSpares.Text = if spares > 0 then "SELL SPARES\n$" .. Logic.short(value) else "NO SPARES"
+	sellSpares.BackgroundColor3 = if spares > 0 then Ui.PINK else Ui.GREY
+	local y, bonus = 0, Logic.bonus(state)
+	local function section(title: string, group: { Row }, kind: string)
+		if title ~= "" then
+			Ui.label(list, UDim2.fromOffset(620, 30), UDim2.fromOffset(6, y), title, 18, Ui.YELLOW).TextXAlignment = Enum.TextXAlignment.Left
+			y += 34
+		end
+		for i, item in group do
+			if i > MAX_SPARES then
+				Ui.label(list, UDim2.fromOffset(620, 30), UDim2.fromOffset(6, y), "and " .. #group - MAX_SPARES .. " more kinds", 16, Ui.WHITE)
+				y += 34
+				break
+			end
+			local mutation, name, color, look = describe(item.key)
+			local row = Ui.frame(list, UDim2.fromOffset(618, 72), UDim2.fromOffset(4, y), Ui.PANEL)
+			y += 80
+			Extras.drawPixel(Ui.frame(row, UDim2.fromOffset(62, 62), UDim2.fromOffset(5, 5), Ui.DARK), look, Vector2.new(62, 62))
+			local title = Ui.label(row, UDim2.fromOffset(280, 44), UDim2.fromOffset(78, 3), (if item.amount > 1 then item.amount .. "x " else "") .. (if mutation ~= "" then mutation .. " " else "") .. name, 17, color)
+			title.TextXAlignment = Enum.TextXAlignment.Left
+			local income = Ui.label(row, UDim2.fromOffset(280, 22), UDim2.fromOffset(78, 47), "$" .. Logic.short(Logic.priceOf(state, item.key) / Config.SELL_SECONDS) .. "/s", 17, Ui.GREEN)
+			income.TextXAlignment = Enum.TextXAlignment.Left
+			local function act(x: number, width: number, text: string, tint: Color3, action: string)
+				Ui.button(row, UDim2.fromOffset(width, 54), UDim2.fromOffset(x, 9), text, tint, function()
+					ActionRemote:FireServer(action, item.key)
+				end).TextSize = 16
+			end
+			if kind == "rack" then
+				act(376, 116, "PICK UP", Ui.BLUE, "pickup")
+			elseif kind == "bag" then
+				act(376, 116, "PLACE", Ui.BLUE, "place")
+			else
+				act(364, 60, "KEEP", Color3.fromRGB(110, 60, 200), "pickup")
+				act(430, 66, "PLACE", Ui.BLUE, "place")
+			end
+			-- Anything worth keeping asks once more.
+			local sure, sell = 0, nil :: TextButton?
+			local price = "SELL\n$" .. Logic.short(Logic.priceOf(state, item.key))
+			local careful = kind ~= "spare" or mutation ~= "" or look.tier >= 5
+			local b = Ui.button(row, UDim2.fromOffset(108, 54), UDim2.fromOffset(502, 9), price, Ui.PINK, function()
+				if careful and os.clock() > sure then
+					sure = os.clock() + 3;
+					(sell :: TextButton).Text = "SURE?"
+					task.delay(3, function()
+						(sell :: TextButton).Text = price
+					end)
+				else
+					ActionRemote:FireServer("sellOne", item.key)
+				end
+			end)
+			b.TextSize = 16
+			sell = b
+		end
+	end
+	section("", rack, "rack")
+	if #rack == 0 then
+		Ui.label(list, UDim2.fromOffset(600, 60), UDim2.fromOffset(10, 90), "Throw a Bit to catch your first pixel!", 22, Ui.WHITE)
+	end
+	if #bag > 0 then
+		section("IN YOUR BAG  (never sold with the spares)", bag, "bag")
+	end
+	if #spare > 0 then
+		section("SPARES", spare, "spare")
+	end
+end
+
+local function drawBar(state: Logic.State)
+	local _, bag = split(state)
+	local now = tostring(Logic.bonus(state))
+	for i, row in bag do
+		if i <= BAR then
+			now ..= " " .. row.key .. "x" .. row.amount
+		end
+	end
+	if now == barShown then
+		return
+	end
+	barShown = now
+	bar:ClearAllChildren()
+	bar.Visible = #bag > 0
+	for i = 1, math.min(BAR, #bag) do
+		local key = bag[i].key
+		local mutation, _, color, look = describe(key)
+		local slot = Ui.button(bar, UDim2.fromOffset(66, 76), UDim2.new(1, -(math.min(BAR, #bag) - i + 1) * 72, 0, 0), "", Ui.DARK, function()
+			ActionRemote:FireServer("place", key)
+		end)
+		Extras.drawPixel(slot, look, Vector2.new(66, 60))
+		Ui.label(slot, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 60), "$" .. Logic.short(Logic.priceOf(state, key) / Config.SELL_SECONDS) .. "/s", 11, Ui.GREEN)
+		if mutation ~= "" then
+			Ui.label(slot, UDim2.fromOffset(66, 12), UDim2.fromOffset(0, -6), mutation, 10, Ui.YELLOW)
+		end
+		Ui.label(slot, UDim2.fromOffset(18, 16), UDim2.fromOffset(2, 4), if bag[i].amount > 1 then "x" .. bag[i].amount else "", 12, color)
+	end
+end
+
+function Pixels.start(shell: Extras.Shell)
+	panel = shell.panel("MY PIXELS")
+	count = Ui.label(panel, UDim2.fromOffset(620, 24), UDim2.fromOffset(18, 48), "", 19, Ui.GREEN)
+	count.TextXAlignment = Enum.TextXAlignment.Left
+	list = Ui.scroller(panel, UDim2.fromOffset(640, 324), UDim2.fromOffset(12, 78))
+	Ui.button(panel, UDim2.fromOffset(410, 56), UDim2.fromOffset(15, 412), "EQUIP BEST", Color3.fromRGB(245, 160, 40), function()
+		ActionRemote:FireServer("best")
+	end).TextSize = 30
+	sellSpares = Ui.button(panel, UDim2.fromOffset(208, 56), UDim2.fromOffset(437, 412), "", Ui.PINK, function()
+		ActionRemote:FireServer("sell")
+	end)
+	sellSpares.TextSize = 17
+	Ui.iconButton(shell.gui, UDim2.new(1, -98, 0.5, -150), "pixels", "PIXELS", Color3.fromRGB(200, 60, 120), function()
+		if st then
+			draw(st)
+		end
+		shell.toggle(panel)
+	end)
+	bar = Ui.frame(shell.gui, UDim2.fromOffset(BAR * 72, 80), UDim2.new(1, -BAR * 72 - 8, 1, -92), Ui.DARK)
+	bar.BackgroundTransparency = 1
+	bar.Visible = false
+end
+
+function Pixels.update(state: Logic.State)
+	st = state
+	if panel.Visible then
+		draw(state)
+	end
+	if not UserInputService.TouchEnabled then -- phones have the jump button there
+		drawBar(state)
+	end
+end
+
+return Pixels
 ]]></string>
           </Properties>
         </Item>
@@ -4194,6 +6329,37 @@ function Juice.popModel(model: Model)
 	end
 end
 
+-- Broken ground around a landing spot.
+function Juice.crater(at: Vector3, ground: Color3, seconds: number)
+	local pieces = {}
+	local function piece(size: Vector3, cf: CFrame, color: Color3)
+		local p = voxel(1, color, at, false)
+		p.Size = size
+		p.CFrame = cf * CFrame.new(0, -2, 0)
+		TweenService:Create(p, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = cf }):Play()
+		table.insert(pieces, p)
+	end
+	local dark = ground:Lerp(Color3.new(0, 0, 0), 0.45)
+	piece(Vector3.new(11, 0.2, 11), CFrame.new(at + Vector3.new(0, 0.12, 0)), dark)
+	for i = 0, 9 do
+		local out = CFrame.new(at) * CFrame.Angles(0, (i + math.random() * 0.5) * math.pi / 5, 0)
+		-- Slabs tilted away from the middle, and cracks running outwards.
+		piece(Vector3.new(3 + math.random() * 1.5, 0.9, 2.2), out * CFrame.new(0, 0.5, -6.3) * CFrame.Angles(math.rad(-28), 0, 0), ground:Lerp(dark, math.random() * 0.6))
+		if i % 2 == 0 then
+			piece(Vector3.new(0.45, 0.16, 4 + math.random() * 4), out * CFrame.new(1, 0.14, -9.5) * CFrame.Angles(0, 0.3, 0), dark)
+		end
+	end
+	task.delay(seconds, function()
+		for _, p in pieces do
+			TweenService:Create(p, TweenInfo.new(0.4), { Position = p.Position - Vector3.new(0, 2.5, 0) }):Play()
+		end
+		task.wait(0.4)
+		for _, p in pieces do
+			p:Destroy()
+		end
+	end)
+end
+
 -- Flat square ring of light spreading over the ground.
 function Juice.shockwave(at: Vector3, color: Color3, width: number)
 	local p = voxel(1, color, at + Vector3.new(0, 0.4, 0), true)
@@ -4303,6 +6469,10 @@ local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
 local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Detail = require(script.Parent:WaitForChild("Detail"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local Extras = require(script.Parent:WaitForChild("Extras"))
+local Index = require(script.Parent:WaitForChild("Index"))
+local Pixels = require(script.Parent:WaitForChild("Pixels"))
 local Tutorial = require(script.Parent:WaitForChild("Tutorial"))
 local Critters = require(script.Parent:WaitForChild("Critters"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -4318,15 +6488,11 @@ local state: Logic.State? = nil
 local myPlot = 0
 local revealing = false -- while true, new state waits so nothing spoils the reveal
 
-local DARK = Color3.fromRGB(28, 28, 46)
-local PANEL = Color3.fromRGB(44, 44, 70)
-local WHITE = Color3.new(1, 1, 1)
-local GREEN = Color3.fromRGB(80, 220, 110)
-local YELLOW = Color3.fromRGB(255, 210, 60)
-local PINK = Color3.fromRGB(255, 85, 150)
-local BLUE = Color3.fromRGB(80, 150, 255)
+local DARK, PANEL, WHITE, GREEN = Ui.DARK, Ui.PANEL, Ui.WHITE, Ui.GREEN
+local YELLOW, PINK, BLUE = Ui.YELLOW, Ui.PINK, Ui.BLUE
+local frame, outline, label, button = Ui.frame, Ui.outline, Ui.label, Ui.button
 
----------------------------------------------------------------- UI helpers
+---------------------------------------------------------------- Screen
 local gui = Instance.new("ScreenGui")
 gui.Name = "GameUI"
 gui.ResetOnSpawn = false
@@ -4340,60 +6506,6 @@ local function rescale()
 end
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 rescale()
-
-local function frame(parent: Instance, size: UDim2, pos: UDim2, color: Color3): Frame
-	local f = Instance.new("Frame")
-	f.Size = size
-	f.Position = pos
-	f.BackgroundColor3 = color
-	f.BorderSizePixel = 0
-	f.Parent = parent
-	return f
-end
-
-local function outline(o: GuiObject, thickness: number)
-	local s = Instance.new("UIStroke")
-	s.Thickness = thickness
-	s.Color = Color3.new(0, 0, 0)
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = o
-end
-
-local function label(parent: Instance, size: UDim2, pos: UDim2, text: string, textSize: number, color: Color3): TextLabel
-	local t = Instance.new("TextLabel")
-	t.Size = size
-	t.Position = pos
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.Arcade
-	t.TextSize = textSize
-	t.TextColor3 = color
-	t.TextStrokeTransparency = 0.3
-	t.TextWrapped = true
-	t.Text = text
-	t.Parent = parent
-	return t
-end
-
-local function button(parent: Instance, size: UDim2, pos: UDim2, text: string, color: Color3, onClick: () -> ()): TextButton
-	local b = Instance.new("TextButton")
-	b.Size = size
-	b.Position = pos
-	b.BackgroundColor3 = color
-	b.BorderSizePixel = 0
-	b.Font = Enum.Font.Arcade
-	b.TextSize = 22
-	b.TextColor3 = WHITE
-	b.TextStrokeTransparency = 0.3
-	b.TextWrapped = true
-	b.Text = text
-	b.Parent = parent
-	outline(b, 3)
-	b.Activated:Connect(function()
-		Juice.punch(b, 0.85)
-		onClick()
-	end)
-	return b
-end
 
 ---------------------------------------------------------------- HUD
 local cashLabel = label(gui, UDim2.fromOffset(420, 40), UDim2.new(0.5, -210, 0, 8), "$0", 36, GREEN)
@@ -4417,7 +6529,14 @@ local function notice(text: string)
 	end)
 end
 local playReboot: () -> ()
-NoticeRemote.OnClientEvent:Connect(function(text: string, kind: string?)
+NoticeRemote.OnClientEvent:Connect(function(text: string, kind: string?, caught: any)
+	if kind == "catch" then
+		Extras.showCatches(text, caught)
+		return
+	elseif kind == "lucky" then
+		Extras.lucky(text, caught)
+		return
+	end
 	if kind == "reboot" then
 		playReboot()
 		return
@@ -4508,114 +6627,12 @@ local function drawBitIcon(bit: number)
 	end
 end
 local oddsLabel = label(shop, UDim2.new(1, -30, 0, 70), UDim2.fromOffset(15, 340), "", 17, WHITE)
-for i, pass in { { "2x CASH", Config.PASS_2X_CASH }, { "2x POWER", Config.PASS_2X_POWER }, { "AUTO THROW", Config.PASS_AUTO_THROW } } do
-	local name, id = pass[1] :: string, pass[2] :: number
-	if id ~= 0 then
-		button(shop, UDim2.fromOffset(200, 48), UDim2.fromOffset(15 + (i - 1) * 215, 420), name, BLUE, function()
-			MarketplaceService:PromptGamePassPurchase(player, id)
-		end)
-	end
-end
+button(shop, UDim2.fromOffset(200, 48), UDim2.fromOffset(230, 420), "ALL ODDS", BLUE, function()
+	Extras.showOdds()
+end)
 
-local indexPanel = panel("PIXEL INDEX")
-local indexTier = 1
-local indexDraw = 0
-local indexInfo = label(indexPanel, UDim2.new(1, -30, 0, 26), UDim2.fromOffset(15, 446), "", 18, WHITE)
-local indexOrder: { { number } } = {} -- creature ids of each zone
-for zone = 1, #Config.Zones do
-	indexOrder[zone] = {}
-	for id, sp in Sprites.List do
-		if sp.zone == zone then
-			table.insert(indexOrder[zone], id)
-		end
-	end
-end
 local aimZone = 0 -- the zone to throw into; 0 = as far as possible
 local setAim: (number) -> ()
-local ZONE_ROW = 152 -- height of one zone: its title and a line of creatures
-local grid = Instance.new("ScrollingFrame")
-grid.Size = UDim2.fromOffset(640, 340)
-grid.Position = UDim2.fromOffset(12, 100)
-grid.BackgroundTransparency = 1
-grid.BorderSizePixel = 0
-grid.ScrollBarThickness = 8
-grid.ScrollingDirection = Enum.ScrollingDirection.Y
-grid.CanvasSize = UDim2.fromOffset(0, #Config.Zones * ZONE_ROW)
-grid.Parent = indexPanel
-local function drawIndex()
-	local st = state
-	if not st then
-		return
-	end
-	indexDraw += 1
-	local mine = indexDraw
-	grid:ClearAllChildren()
-	local found, seen = Logic.zonesFound(st)
-	local reach = Logic.zoneAt(Logic.distance(st.power, 1))
-	for zone, ids in indexOrder do
-		local y, done = (zone - 1) * ZONE_ROW, found[zone] >= #ids
-		local bar = frame(grid, UDim2.fromOffset(622, 32), UDim2.fromOffset(0, y), if done then Color3.fromRGB(38, 92, 58) else PANEL)
-		local title = label(
-			bar, UDim2.new(1, -150, 1, 0), UDim2.fromOffset(10, 0),
-			Config.Zones[zone].name .. "  " .. found[zone] .. "/" .. #ids .. (if done then "  DONE  +" else "  find all: +") .. Config.INDEX_BONUS * 100 .. "%",
-			17, if done then GREEN else WHITE
-		)
-		title.TextXAlignment = Enum.TextXAlignment.Left
-		if zone <= reach then
-			local here = aimZone == zone
-			button(bar, UDim2.fromOffset(136, 26), UDim2.new(1, -139, 0, 3), if here then "AIMING HERE" else "THROW HERE", if here then PINK else BLUE, function()
-				setAim(if here then 0 else zone)
-				toggle(indexPanel)
-			end).TextSize = 14
-		end
-	end
-	task.spawn(function()
-		local drawn = 0
-		for zone, ids in indexOrder do
-			for i, id in ids do
-				local sp = Sprites.List[id]
-				local card = frame(grid, UDim2.fromOffset(98, 108), UDim2.fromOffset((i - 1) * 104.8, (zone - 1) * ZONE_ROW + 36), PANEL)
-				local cells, columns, rows
-				if st.index[Logic.key(id, indexTier)] then
-					cells, columns, rows = Sprites.cells(id, indexTier, true)
-				else
-					cells, columns, rows = Sprites.silhouette(id, indexTier)
-				end
-				local px = math.max(2, math.min(6, 70 // columns, 60 // rows))
-				local left, bottom = (98 - columns * px) // 2, 6 + (60 + rows * px) // 2
-				for _, cell in cells do
-					frame(
-						card, UDim2.fromOffset(cell.width * px, px), UDim2.fromOffset(left + (cell.x - 1) * px, bottom - cell.y * px),
-						Color3.fromRGB(math.floor(cell.r), math.floor(cell.g), math.floor(cell.b))
-					)
-				end
-				-- Found at any bit depth counts for the zone, so the name shows on every tab.
-				label(card, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 70), if seen[id] then sp.name else "???", 13, if seen[id] then WHITE else PINK)
-				local count = st.inv[Logic.key(id, indexTier)] or 0
-				label(card, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 83), "$" .. Logic.short(Logic.incomeOf(id, indexTier) * Logic.bonus(st)) .. "/s\nown " .. count, 11, GREEN)
-				drawn += 1
-				if drawn % 4 == 0 then -- spread the work so phones do not stutter
-					task.wait()
-					if indexDraw ~= mine then
-						return -- another tab was opened
-					end
-				end
-			end
-		end
-	end)
-	local total = 0
-	for _ in st.index do
-		total += 1
-	end
-	indexInfo.Text = "Collected " .. total .. " / " .. #Sprites.List * #Config.Tiers .. "     Index bonus: +" .. math.floor((Logic.indexBonus(st) - 1) * 100 + 0.5) .. "% cash and Power"
-end
-for i, tier in Config.Tiers do
-	button(indexPanel, UDim2.fromOffset(82, 36), UDim2.fromOffset(15 + (i - 1) * 91, 54), tier.name, PixelModel.rgb(tier.color):Lerp(Color3.new(0, 0, 0), 0.35), function()
-		indexTier = i
-		Sfx.play("ping", i * 2 - 8, 0.5)
-		drawIndex()
-	end).TextSize = 18
-end
 
 ---------------------------------------------------------------- Reboot
 local rebootPanel = panel("REBOOT")
@@ -4720,24 +6737,23 @@ function playReboot()
 	screen:Destroy()
 end
 
-local shopButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
+local function openShop()
 	toggle(shop)
-end)
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -92), "INDEX", PINK, function()
-	drawIndex()
-	toggle(indexPanel)
-end)
-local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -28), "SELL", GREEN, function()
+end
+local shopButton = Ui.iconButton(gui, UDim2.new(0, 14, 0.5, -150), "shop", "SHOP", BLUE, openShop)
+local sellButton = Ui.iconButton(gui, UDim2.new(0, 104, 0.5, -60), "sell", "SELL", GREEN, function()
 	ActionRemote:FireServer("sell")
 end)
-sellButton.TextSize = 17
-local homeButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
+Ui.iconButton(gui, UDim2.new(0, 14, 0.5, -60), "fuse", "FUSE", Color3.fromRGB(110, 60, 200), function()
+	Extras.openFuse()
+end)
+local homeButton = Ui.iconButton(gui, UDim2.new(0, 14, 0.5, 30), "home", "HOME", PANEL, function()
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
 ---------------------------------------------------------------- Daily reward and quests
 local dailyPanel = panel("DAILY")
-local GREY = Color3.fromRGB(110, 110, 125)
+local GREY = Ui.GREY
 local days: { { box: Frame, title: TextLabel, prize: TextLabel } } = {}
 for i, reward in Config.Daily do
 	local box = frame(dailyPanel, UDim2.fromOffset(84, 92), UDim2.fromOffset(15 + (i - 1) * 91, 54), PANEL)
@@ -4768,10 +6784,9 @@ for i = 1, 3 do
 end
 local questFoot = label(dailyPanel, UDim2.new(1, -30, 0, 32), UDim2.fromOffset(15, 440), "", 16, WHITE)
 
-local dailyButton = button(gui, UDim2.fromOffset(120, 62), UDim2.new(1, -134, 0.5, 14), "DAILY", PANEL, function()
+local dailyButton = Ui.iconButton(gui, UDim2.new(1, -98, 0.5, -60), "daily", "DAILY", PANEL, function()
 	toggle(dailyPanel)
 end)
-dailyButton.TextSize = 18
 
 local function prizeText(st: Logic.State, reward: Config.Reward): string
 	local cash, power = Logic.rewardWorth(st, reward)
@@ -4826,15 +6841,14 @@ local function checkQuests(before: Logic.State, now: Logic.State)
 	end
 end
 
-local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
+local rebootButton = Ui.iconButton(gui, UDim2.new(0, 104, 0.5, 30), "reboot", "REBOOT", PANEL, function()
 	rebootSure = 0
 	ActionRemote:FireServer("autoOff") -- a Reboot can not start during a throw
 	drawReboot()
 	toggle(rebootPanel)
 end)
-rebootButton.TextSize = 20
 local soundButton: TextButton
-soundButton = button(gui, UDim2.fromOffset(120, 36), UDim2.new(0, 14, 0.5, 164), "SOUND: ON", PANEL, function()
+soundButton = button(gui, UDim2.fromOffset(174, 30), UDim2.new(0, 14, 0.5, 120), "SOUND: ON", PANEL, function()
 	soundButton.Text = Sfx.nextMode()
 	Sfx.play("click")
 end)
@@ -4863,10 +6877,11 @@ local function goal(st: Logic.State): string
 end
 
 local shownIncome = 0
+local friends = 0
 -- Celebrates a zone the moment its last creature is in the index.
 local function checkZones(before: Logic.State, now: Logic.State)
 	local old, new = Logic.zonesFound(before), Logic.zonesFound(now)
-	for zone, ids in indexOrder do
+	for zone, ids in Index.order do
 		if old[zone] < #ids and new[zone] >= #ids then
 			notice(string.upper(Config.Zones[zone].name) .. " COMPLETE!  +" .. Config.INDEX_BONUS * 100 .. "% CASH AND POWER FOREVER")
 			noticeLabel.TextColor3 = GREEN
@@ -4909,7 +6924,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.punch(infoLabel, 1.35)
 	end
 	shownIncome = income
-	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if Logic.bonus(st) > 1 then "    BONUS " .. Logic.times(Logic.bonus(st)) else "")
+	infoLabel.Text = "$" .. Logic.short(shownIncome) .. "/s    POWER " .. Logic.short(math.floor(st.power)) .. (if Logic.bonus(st) > 1 then "    BONUS " .. Logic.times(Logic.bonus(st)) else "") .. (if friends > 0 then "    FRIENDS +" .. friends * Config.FRIEND_BONUS * 100 .. "%" else "")
 	local wasReady = rebootButton.BackgroundColor3 == PINK
 	local ready = st.power >= Logic.rebootPower(st)
 	rebootButton.BackgroundColor3 = if ready then PINK else PANEL
@@ -4943,9 +6958,15 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.burst(at, { YELLOW, Color3.fromRGB(255, 90, 60) }, 5, 20, 0.5, true)
 		Sfx.play("ping", -12, 0.35)
 	end
+	if previous and st.level > previous.level and gained > 0 then
+		notice("LEVEL " .. st.level .. "!  BONUS POWER +" .. Logic.short(math.max(1, math.floor(Logic.trainGain(st) * Logic.xpNeed(previous.level) * 0.2))))
+		noticeLabel.TextColor3 = YELLOW
+		Juice.punch(noticeLabel, 1.5)
+		Sfx.jingle({ 0, 4, 7, 12 }, 0.06, 0.7)
+	end
 	goalLabel.Text = if learning(st) then "" else goal(st) -- the tutorial has its own box there
 	local value, count = Logic.sellValue(st)
-	sellButton.Text = if count > 0 then "SELL " .. count .. "\n$" .. Logic.short(value) else "SELL"
+	sellButton.Text = if count > 0 then "SELL " .. Logic.short(count) .. "\n$" .. Logic.short(value) else "SELL"
 
 	local bit, nextBit = Config.Bits[st.bit], Config.Bits[st.bit + 1]
 	drawBitIcon(if nextBit then st.bit + 1 else st.bit)
@@ -4953,7 +6974,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 	rows.bit.sub.Text = if nextBit then "Luck x" .. bit.luck .. " > x" .. nextBit.luck else "Luck x" .. bit.luck
 	local trainer, nextTrainer = Config.Trainers[st.trainer], Config.Trainers[st.trainer + 1]
 	rows.trainer.title.Text = if nextTrainer then nextTrainer.name else trainer.name .. " (MAX)"
-	local bonus = Logic.bonus(st)
+	local bonus = Logic.bonus(st) * Logic.finishBonus(st)
 	local gain = "Power +" .. Logic.short(trainer.gain * bonus) .. "/s"
 	rows.trainer.sub.Text = if nextTrainer then gain .. " > +" .. Logic.short(nextTrainer.gain * bonus) .. "/s" else gain
 	rows.slots.title.Text = "Bigger Rack"
@@ -4964,21 +6985,25 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		row.buy.BackgroundColor3 = if cost and st.cash >= cost then GREEN else Color3.fromRGB(110, 110, 125)
 	end
 	local parts = {}
-	for i, chance in Logic.odds(bit.luck) do
+	for i, chance in Logic.odds(bit.luck, Extras.luck()) do
 		table.insert(parts, Config.Tiers[i].name .. " " .. string.format("%.3g", chance * 100) .. "%")
 	end
-	oddsLabel.Text = "Your odds:  " .. table.concat(parts, "   ")
+	oddsLabel.Text = "Odds of a BAD throw (better throws are luckier):  " .. table.concat(parts, "   ")
 end
 
 -- The server counts a new pixel as soon as it is thrown. Cash and the index would give it
 -- away mid-air, so the latest state is kept here until the reveal is over.
-local waiting: { st: Logic.State, income: number, plot: number }? = nil
+local waiting: { st: Logic.State, income: number, plot: number, info: Extras.Info }? = nil
 local setAuto: (boolean, boolean) -> ()
-StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number, owns: boolean, auto: boolean)
-	setAuto(owns, auto)
+StateRemote.OnClientEvent:Connect(function(st: Logic.State, income: number, plot: number, info: Extras.Info)
+	setAuto(info.passes.auto == true, info.auto)
+	friends = info.friends
 	if revealing then
-		waiting = { st = st, income = income, plot = plot }
+		waiting = { st = st, income = income, plot = plot, info = info }
 	else
+		Extras.update(st, info, plot)
+		Index.update(st)
+		Pixels.update(st)
 		applyState(st, income, plot)
 	end
 end)
@@ -4988,19 +7013,33 @@ local function setRevealing(on: boolean)
 	local latest = waiting
 	if not on and latest then
 		waiting = nil
+		Extras.update(latest.st, latest.info, latest.plot)
+		Index.update(latest.st)
+		Pixels.update(latest.st)
 		applyState(latest.st, latest.income, latest.plot)
 	end
 end
 
 ---------------------------------------------------------------- Timing meter
-local meter = frame(gui, UDim2.fromOffset(440, 34), UDim2.new(0.5, -220, 1, -150), Color3.fromRGB(220, 60, 70))
-outline(meter, 4)
-frame(meter, UDim2.fromScale(0.5, 1), UDim2.fromScale(0.25, 0), YELLOW)
--- The green part is exactly the PERFECT window.
-local perfectWidth = 1 - Config.PERFECT
-frame(meter, UDim2.fromScale(perfectWidth, 1), UDim2.fromScale(0.5 - perfectWidth / 2, 0), GREEN)
-local marker = frame(meter, UDim2.new(0, 8, 1, 16), UDim2.new(0, -4, 0, -8), WHITE)
-outline(marker, 2)
+-- It stands upright: the higher the marker, the better the throw. Its colours are exactly Config.Grades.
+local METER = 330
+local meter = frame(gui, UDim2.fromOffset(64, METER), UDim2.new(0.5, 110, 0.5, -190), DARK)
+outline(meter, 5)
+for i, grade in Config.Grades do
+	local top = if Config.Grades[i + 1] then Config.Grades[i + 1].from else 1
+	local color = PixelModel.rgb(grade.color)
+	local part = frame(meter, UDim2.fromScale(1, top - grade.from), UDim2.fromScale(0, 1 - top), color)
+	local shade = Instance.new("UIGradient")
+	shade.Color = ColorSequence.new(WHITE, Color3.fromRGB(190, 190, 190))
+	shade.Rotation = 90
+	shade.Parent = part
+	label(meter, UDim2.fromOffset(150, 30), UDim2.new(0, -160, 1 - (top + grade.from) / 2, -15), grade.name, 26, color).TextXAlignment = Enum.TextXAlignment.Right
+end
+local marker = frame(meter, UDim2.new(1, 24, 0, 10), UDim2.new(0, -12, 1, -5), WHITE)
+marker.ZIndex = 3
+outline(marker, 3)
+local meterLuck = label(marker, UDim2.fromOffset(150, 30), UDim2.new(1, 10, 0.5, -15), "", 22, WHITE)
+meterLuck.TextXAlignment = Enum.TextXAlignment.Left
 meter.Visible = false
 
 local aiming = false
@@ -5027,6 +7066,7 @@ local function pressThrow()
 		aiming = true
 		aimStart = os.clock()
 		meter.Visible = true
+		Extras.setAiming(true)
 		Juice.punch(meter, 0.7)
 		Sfx.play("click")
 		throwButton.Text = "STOP!"
@@ -5039,6 +7079,7 @@ local function pressThrow()
 	else
 		aiming = false
 		meter.Visible = false
+		Extras.setAiming(false)
 		throwButton.Text = "THROW"
 		lockedUntil = os.clock() + 1 -- extended when the server answers
 		local sentAt = os.clock()
@@ -5048,7 +7089,7 @@ local function pressThrow()
 				ThrowAnim.relax(character)
 			end
 		end)
-		ThrowRemote:FireServer(1 - math.abs(markerPosition() - 0.5) * 2, aimZone)
+		ThrowRemote:FireServer(markerPosition(), aimZone)
 	end
 end
 throwButton = button(gui, UDim2.fromOffset(240, 76), UDim2.new(0.5, -120, 1, -96), "THROW", PINK, pressThrow)
@@ -5064,20 +7105,25 @@ local autoButton = button(gui, UDim2.fromOffset(210, 54), UDim2.new(0.5, -346, 1
 	if autoOwned then
 		ActionRemote:FireServer(if autoOn then "autoOff" else "autoOn")
 	else
-		MarketplaceService:PromptGamePassPurchase(player, Config.PASS_AUTO_THROW)
+		local id = Extras.forSale("auto")
+		if id then
+			MarketplaceService:PromptGamePassPurchase(player, id)
+		end
 	end
 end)
 autoButton.TextSize = 18
-autoButton.Visible = Config.PASS_AUTO_THROW ~= 0
+autoButton.Visible = false
 function setAuto(owned: boolean, on: boolean)
 	if on and aiming then -- drop a throw that was being timed by hand
 		aiming = false
 		meter.Visible = false
+		Extras.setAiming(false)
 	end
 	if on ~= autoOn or owned ~= autoOwned then
 		Juice.punch(autoButton, 1.2)
 	end
 	autoOwned, autoOn = owned, on
+	autoButton.Visible = owned or Extras.forSale("auto") ~= nil
 	autoButton.Text = if not owned then "AUTO THROW\nGET THE PASS" elseif on then "AUTO: ON" else "AUTO: OFF"
 	autoButton.BackgroundColor3 = if not owned then BLUE elseif on then GREEN else PANEL
 	if not aiming then
@@ -5109,7 +7155,7 @@ fxFolder.Parent = workspace
 
 type Fx = {
 	plot: number, bit: number, studs: number, sideways: number, flight: number,
-	species: number, tier: number, isNew: boolean, perfect: boolean, zone: number,
+	catch: Logic.Catch, second: Logic.Catch?, luck: number, perfect: boolean, zone: number,
 }
 
 local BASE_FOV = 70
@@ -5130,13 +7176,53 @@ end
 -- Creatures are drawn at this many studs per pixel in the reveal, so they grow as they evolve.
 local REVEAL_PIXEL = 0.8
 -- Camera close enough to fill the view, far enough to fit wings and crowns.
-local function revealShot(focus: Vector3, columns: number, rows: number): CFrame
-	local distance = 9 + math.max(columns * 0.55, rows) * REVEAL_PIXEL * 1.1
+local function revealShot(focus: Vector3, columns: number, rows: number, scale: number?): CFrame
+	local distance = 9 + math.max(columns * 0.55, rows) * REVEAL_PIXEL * 1.1 * (scale or 1)
 	return CFrame.lookAt(focus + Vector3.new(0, 3, -distance), focus + Vector3.new(0, 1.5, 0))
 end
 
 local function zoneColors(zone: number): { Color3 }
 	return { PixelModel.rgb(Config.Zones[zone].ground), PixelModel.rgb(Config.Zones[zone].accent) }
+end
+
+---------------------------------------------------------------- Luck counter and result card
+local luckCard = frame(gui, UDim2.fromOffset(210, 62), UDim2.new(0.5, -105, 0, 72), DARK)
+luckCard.Visible = false
+outline(luckCard, 3, YELLOW)
+local luckText = label(luckCard, UDim2.new(1, 0, 0, 34), UDim2.fromOffset(0, 2), "", 32, WHITE)
+label(luckCard, UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 34), "LUCK", 14, WHITE)
+local luckBar = frame(luckCard, UDim2.new(1, -20, 0, 6), UDim2.fromOffset(10, 51), PANEL)
+local luckFill = frame(luckBar, UDim2.fromScale(0, 1), UDim2.new(), YELLOW)
+local function showLuck(luck: number)
+	luckText.Text = string.format("%.2fX", luck)
+	luckText.TextColor3 = WHITE:Lerp(YELLOW, math.min((luck - 1) / 1.5, 1))
+	luckFill.Size = UDim2.fromScale(math.clamp((luck - 1) / 4, 0.02, 1), 1)
+end
+
+local chanceCard = frame(gui, UDim2.fromOffset(440, 84), UDim2.new(0.5, -220, 1, -200), DARK)
+chanceCard.Visible = false
+outline(chanceCard, 4, YELLOW)
+local chanceTitle = label(chanceCard, UDim2.new(1, 0, 0, 26), UDim2.fromOffset(0, 5), "", 20, YELLOW)
+local chanceText = label(chanceCard, UDim2.new(1, 0, 0, 44), UDim2.fromOffset(0, 32), "", 38, WHITE)
+local newTag = label(chanceCard, UDim2.fromOffset(96, 36), UDim2.new(1, -60, 0, -22), "NEW!", 26, WHITE)
+newTag.BackgroundTransparency = 0
+newTag.BackgroundColor3 = Color3.fromRGB(245, 150, 30)
+newTag.Rotation = 9
+outline(newTag, 3)
+local LUCK_WORDS = { { 1e6, "MYTHIC LUCK!!" }, { 1e5, "LEGENDARY LUCK!!" }, { 1e4, "EPIC LUCK!" }, { 1e3, "RARE LUCK!" }, { 0, "NICE CATCH" } }
+local function showChance(c: Logic.Catch, color: Color3)
+	local one = math.max(1, math.floor(1 / c.chance + 0.5))
+	for _, word in LUCK_WORDS do
+		if one >= word[1] :: number then
+			chanceTitle.Text = word[2] :: string
+			break
+		end
+	end
+	chanceText.Text = "1 IN " .. Extras.commas(one)
+	chanceText.TextColor3 = color
+	newTag.Visible = c.isNew
+	chanceCard.Visible = true
+	Juice.punch(chanceCard, 0.5)
 end
 
 -- Hides the Bit in the thrower's hand while it is in the air.
@@ -5218,6 +7304,7 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 			-- It holds on the thrower for a moment first, so the follow-through is seen.
 			local blend = math.clamp((age - 0.2) / 0.55, 0, 1)
 			shot = cameraFrom:Lerp(chase, blend * blend * (3 - 2 * blend))
+			showLuck(1 + (fx.luck - 1) * t)
 			camera.FieldOfView = BASE_FOV + 18 * math.sin(t * math.pi) -- feels faster mid-flight
 			local zone = Logic.zoneAt(math.max(at.Z, 0))
 			if zone > lastZone then -- each new zone is one note higher
@@ -5234,6 +7321,10 @@ local function fly(fx: Fx, from: Vector3, to: Vector3, mine: boolean)
 		RunService.RenderStepped:Wait()
 	end
 	flight.finish()
+	if mine then
+		luckCard.Visible = false
+	end
+	Juice.crater(to, zoneColors(fx.zone)[1], 2.6 + Logic.revealTime(fx.catch.tier))
 	Juice.burst(to + Vector3.yAxis, colors, if mine then 14 else 4, 26, 1, true)
 	Juice.burst(to + Vector3.yAxis, zoneColors(fx.zone), if mine then 26 else 8, 34, 1.4, false)
 	Juice.shockwave(to, colors[1], if fx.perfect then 44 else 28)
@@ -5278,8 +7369,12 @@ local function playThrow(who: Player, fx: Fx)
 	local mine = who == player
 	local character = who.Character
 	local to = Layout.landing(fx.plot, fx.studs, fx.sideways)
-	local reveal = Logic.revealTime(fx.tier)
+	local caught = fx.catch
+	local mutated = caught.size + caught.finish > 0
+	local reveal = Logic.revealTime(caught.tier, mutated)
 	if mine then
+		Extras.offerReroll(false)
+		Extras.hidePopup()
 		setRevealing(true)
 		lockedUntil = os.clock() + Config.WINDUP_SECONDS + fx.flight + reveal
 		streak = if fx.perfect then streak + 1 else 0
@@ -5309,12 +7404,16 @@ local function playThrow(who: Player, fx: Fx)
 		Juice.shake(if fx.perfect then 0.8 else 0.4)
 		Sfx.play("whoosh", if fx.perfect then 3 else 0)
 	end
+	if mine then
+		showLuck(1)
+		luckCard.Visible = true
+	end
 	fly(fx, from, to, mine)
 	local revealStart = os.clock()
 
 	-- Loose pixels fly together into the creature, in 1-Bit graphics.
 	local facing = CFrame.lookAt(to, to - Vector3.zAxis)
-	local model = PixelModel.build(fx.species, 1, facing, REVEAL_PIXEL, false)
+	local model = PixelModel.build(caught.species, 1, facing, REVEAL_PIXEL, false)
 	local rng = Random.new()
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") then
@@ -5341,9 +7440,9 @@ local function playThrow(who: Player, fx: Fx)
 	task.wait(0.8)
 
 	-- The creature evolves tier by tier, changing shape, until it reaches its real rarity.
-	local step = Logic.climbStep(fx.tier)
+	local step = Logic.climbStep(caught.tier)
 	if mine then
-		if fx.tier >= 5 then
+		if caught.tier >= 5 then
 			Sfx.duck(reveal)
 		end
 		revealTop.Text = Config.Tiers[1].name
@@ -5351,15 +7450,15 @@ local function playThrow(who: Player, fx: Fx)
 		Juice.punch(revealTop, 1.3)
 		Sfx.play("ping", -7)
 	end
-	for t = 2, fx.tier do
+	for t = 2, caught.tier do
 		task.wait(step)
 		model:Destroy()
-		model = PixelModel.build(fx.species, t, facing, REVEAL_PIXEL, true)
+		model = PixelModel.build(caught.species, t, facing, REVEAL_PIXEL, true)
 		model.Parent = fxFolder
 		task.spawn(Juice.popModel, model)
 		if mine then
 			local color = PixelModel.rgb(Config.Tiers[t].color)
-			local _, columns, rows = Sprites.cells(fx.species, t, true)
+			local _, columns, rows = Sprites.cells(caught.species, t, true)
 			focus = to + Vector3.new(0, rows * REVEAL_PIXEL / 2 + 1, 0)
 			revealTop.Text = Config.Tiers[t].name
 			revealTop.TextColor3 = color
@@ -5372,49 +7471,105 @@ local function playThrow(who: Player, fx: Fx)
 		end
 	end
 
+	-- A mutation comes last: the creature flashes and grows or changes colour.
+	local scale = if caught.size > 0 then Config.Sizes[caught.size].scale else 1
+	local special = Config.Finishes[caught.finish] or Config.Sizes[caught.size]
+	local _, wide, tall = Sprites.cells(caught.species, caught.tier, true)
+	if special then
+		task.wait(0.4)
+		model:Destroy()
+		model = PixelModel.build(caught.species, caught.tier, facing, REVEAL_PIXEL * scale, true, caught.finish)
+		model.Parent = fxFolder
+		task.spawn(Juice.popModel, model)
+		local color = PixelModel.rgb(special.color)
+		focus = to + Vector3.new(0, tall * REVEAL_PIXEL * scale / 2 + 1, 0)
+		Juice.shockwave(to, color, 50)
+		Juice.burst(focus, { color, WHITE }, if mine then 24 else 8, 30, 1, true)
+		if mine then
+			revealTop.Text = Logic.mutationName(caught.size, caught.finish) .. "!"
+			revealTop.TextColor3 = color
+			Juice.punch(revealTop, 1.8)
+			Juice.shake(1)
+			Juice.flash(gui, color, 0.3)
+			Sfx.play("bass")
+			Sfx.jingle({ 7, 12, 16, 19 }, 0.07)
+			shot = revealShot(focus, wide, tall, scale)
+		end
+		task.wait(0.4)
+	end
+	-- DOUBLE THROW: the other one appears next to it.
+	local other, otherModel = fx.second, nil :: Model?
+	if other then
+		local big = if other.size > 0 then Config.Sizes[other.size].scale else 1
+		local _, columns = Sprites.cells(other.species, other.tier, true)
+		local apart = (wide * scale + columns * big) * REVEAL_PIXEL / 2 + 1.5
+		local pair = PixelModel.build(other.species, other.tier, facing * CFrame.new(apart, 0, 0), REVEAL_PIXEL * big, true, other.finish)
+		pair.Parent = fxFolder
+		task.spawn(Juice.popModel, pair)
+		otherModel = pair
+		if mine then
+			focus += facing.RightVector * apart / 2
+			shot = revealShot(focus, wide * scale + columns * big + 4, tall, math.max(scale, 1))
+		end
+	end
+
 	-- Final result.
-	local tierColor = PixelModel.rgb(Config.Tiers[fx.tier].color)
+	local tierColor = PixelModel.rgb(Config.Tiers[caught.tier].color)
 	if mine then
 		task.wait(step)
-		revealTop.Text = Config.Tiers[fx.tier].name .. " " .. Sprites.List[fx.species].name
+		revealTop.Text = Config.Tiers[caught.tier].name .. " " .. Sprites.List[caught.species].name
 		revealSub.TextColor3 = WHITE
 		-- The state here is still the one from before the throw.
 		local st, progress = state, ""
 		if st then
 			local found, seen = Logic.zonesFound(st)
-			if not seen[fx.species] then
-				progress = "   " .. Config.Zones[fx.zone].name .. " " .. found[fx.zone] + 1 .. "/" .. #indexOrder[fx.zone]
+			if not seen[caught.species] then
+				progress = "   " .. Config.Zones[fx.zone].name .. " " .. found[fx.zone] + 1 .. "/" .. #Index.order[fx.zone]
 			end
 		end
-		revealSub.Text = (if fx.isNew then "NEW!   " else "") .. "$" .. Logic.short(Logic.incomeOf(fx.species, fx.tier) * (if st then Logic.bonus(st) else 1)) .. "/s" .. progress
+		local bonus = if st then Logic.bonus(st) else 1
+		local mutation = Logic.mutationName(caught.size, caught.finish)
+		revealTop.TextColor3 = tierColor
+		revealSub.Text = (if mutation ~= "" then mutation .. "   " else "") .. "$" .. Logic.short(Logic.incomeOf(caught.species, caught.tier, caught.size, caught.finish) * bonus) .. "/s" .. progress
+		if other then
+			local too = Logic.mutationName(other.size, other.finish)
+			revealSub.Text ..= "\n+ " .. (if too ~= "" then too .. " " else "") .. Config.Tiers[other.tier].name .. " " .. Sprites.List[other.species].name
+				.. " $" .. Logic.short(Logic.incomeOf(other.species, other.tier, other.size, other.finish) * bonus) .. "/s"
+		end
+		showChance(caught, tierColor)
 		Juice.punch(revealTop, 1.4)
 		Juice.punch(revealSub, 1.6)
 		Sfx.play("pop")
-		local confetti = { tierColor, WHITE, PixelModel.rgb(Sprites.List[fx.species].a), PixelModel.rgb(Sprites.List[fx.species].b) }
-		Juice.burst(focus, confetti, 6 + fx.tier * 12, 24 + fx.tier * 4, 0.9, fx.tier >= 5)
-		if fx.isNew then
+		local confetti = { tierColor, WHITE, PixelModel.rgb(Sprites.List[caught.species].a), PixelModel.rgb(Sprites.List[caught.species].b) }
+		Juice.burst(focus, confetti, 6 + caught.tier * 12, 24 + caught.tier * 4, 0.9, caught.tier >= 5)
+		if caught.isNew then
 			Sfx.jingle({ 5, 9, 12 }, 0.08, 0.8)
 		end
-		if fx.tier >= 4 then
-			Juice.flash(gui, tierColor, 0.15 + fx.tier * 0.07)
+		if caught.tier >= 4 then
+			Juice.flash(gui, tierColor, 0.15 + caught.tier * 0.07)
 		end
-		if fx.tier >= 5 then
+		if caught.tier >= 5 then
 			Sfx.play("bass")
-			Juice.shake(fx.tier * 0.4)
+			Juice.shake(caught.tier * 0.4)
 		end
-		if fx.tier >= 6 then
+		if caught.tier >= 6 then
 			Sfx.play("victory")
 			Sfx.jingle({ 5, 5, 9, 12, 9, 12, 17 }, 0.11)
 		end
 	end
-	if fx.tier >= 6 then -- everyone on the server can see the light
+	if caught.tier >= 6 then -- everyone on the server can see the light
 		Juice.beam(to, tierColor, 2)
 	end
 	task.wait(math.max(0.3, reveal - (os.clock() - revealStart)))
 	Juice.burst(focus, { tierColor }, if mine then 10 else 3, 18, 0.7, true)
 	model:Destroy()
+	if otherModel then
+		otherModel:Destroy()
+	end
 	showHeld(character, true)
 	if mine then
+		chanceCard.Visible = false
+		Extras.offerReroll(true)
 		Sfx.play("sweep")
 		revealTop.Text = ""
 		revealSub.Text = ""
@@ -5464,11 +7619,14 @@ local rainbowAt = 0
 RunService.RenderStepped:Connect(function(dt)
 	if aiming then
 		local position = markerPosition()
-		marker.Position = UDim2.new(position, -4, 0, -8)
+		marker.Position = UDim2.new(0, -12, 1 - position, -5)
+		meterLuck.Text = string.format("%.2fx LUCK", Extras.luck() * Config.Grades[Logic.grade(position)].luck)
 		local side = position > 0.5
-		if side ~= lastSide then -- a tick as it crosses the middle, so you can time it by ear
+		if side ~= lastSide then -- a tick on the way up, so you can time it by ear
 			lastSide = side
-			Sfx.play("ping", 7, 0.5)
+			if side then
+				Sfx.play("ping", 7, 0.5)
+			end
 		end
 	end
 	throwButton.BackgroundColor3 = if os.clock() < lockedUntil and not autoOn then Color3.fromRGB(110, 110, 125) else PINK
@@ -5499,6 +7657,60 @@ RunService:BindToRenderStep("ThrowCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 end)
 
+---------------------------------------------------------------- Overclock: level bar and exercise
+local levelBar = frame(gui, UDim2.fromOffset(460, 34), UDim2.new(0.5, -230, 1, -144), DARK)
+levelBar.Visible = false
+outline(levelBar, 4)
+local levelFill = frame(levelBar, UDim2.fromScale(0, 1), UDim2.new(), BLUE)
+local levelText = label(levelBar, UDim2.new(1, -24, 1, 0), UDim2.fromOffset(12, 0), "", 19, YELLOW)
+levelText.ZIndex = 2
+levelText.TextXAlignment = Enum.TextXAlignment.Left
+local training = false
+local trainedAt, trainedXp = 0, -1
+RunService.Heartbeat:Connect(function()
+	local character, st = player.Character, state
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local on = false
+	if character and st and root and root:IsA("BasePart") and myPlot > 0 then
+		local offset = root.Position - Layout.trainPad(myPlot)
+		on = Vector3.new(offset.X, 0, offset.Z).Magnitude < 8 and not aiming and not revealing and os.clock() >= lockedUntil
+	end
+	if on ~= training and character then
+		training = on
+		if on then
+			ThrowAnim.train(character)
+		elseif not aiming and not revealing then
+			ThrowAnim.relax(character)
+		end
+	end
+	levelBar.Visible = on
+	if on and st then
+		if st.xp ~= trainedXp then
+			trainedXp, trainedAt = st.xp, os.clock()
+		end
+		local need = Logic.xpNeed(st.level)
+		local xp = math.min(st.xp + math.min(os.clock() - trainedAt, 1), need) -- fills smoothly between updates
+		levelFill.Size = UDim2.fromScale(xp / need, 1)
+		levelText.Text = "OVERCLOCK LEVEL " .. st.level .. "     " .. math.floor(xp) .. "/" .. need
+	end
+end)
+
+local shell: Extras.Shell = {
+	gui = gui, panel = panel, toggle = toggle, notice = notice, openShop = openShop,
+	busy = function()
+		return revealing
+	end,
+}
+Extras.start(shell)
+Index.start(shell, {
+	get = function()
+		return aimZone
+	end,
+	set = function(zone)
+		setAim(zone)
+	end,
+})
+Pixels.start(shell)
 Tutorial.start(gui, {
 	throw = throwButton, meter = meter, shop = shopButton, home = homeButton, buy = rows.trainer.buy,
 }, function(): Tutorial.View
@@ -5712,6 +7924,19 @@ local FOLLOW = body({
 	LeftHip = turn(48, 0, 0), LeftKnee = turn(-56, 0, 0), LeftAnkle = turn(10, 0, 0),
 }, Vector3.new(0, -0.32, -1.3), 25, 30, 40)
 
+-- Overclock exercise: presses up and down.
+local PRESS_LOW = body({
+	RightShoulder = rightArm(20, 50, -90), RightElbow = turn(125, 0, 0),
+	LeftShoulder = leftArm(20, 50, -90), LeftElbow = turn(125, 0, 0),
+	RightHip = turn(38, 0, 8), RightKnee = turn(-70, 0, 0), RightAnkle = turn(30, 0, -8),
+	LeftHip = turn(38, 0, -8), LeftKnee = turn(-70, 0, 0), LeftAnkle = turn(30, 0, 8),
+}, Vector3.new(0, -0.42, 0), 0, 0, 4)
+local PRESS_HIGH = body({
+	RightShoulder = rightArm(0, 168, -90), RightElbow = turn(8, 0, 0),
+	LeftShoulder = leftArm(0, 168, -90), LeftElbow = turn(8, 0, 0),
+	RightHip = turn(0, 0, 8), RightAnkle = turn(0, 0, -8), LeftHip = turn(0, 0, -8), LeftAnkle = turn(0, 0, 8),
+}, Vector3.new(0, 0, 0), 0, 0, -3)
+
 local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
 end
@@ -5771,6 +7996,10 @@ function ThrowAnim.windUp(character: Model)
 	start(character, "aim")
 end
 
+function ThrowAnim.train(character: Model)
+	start(character, "train")
+end
+
 function ThrowAnim.relax(character: Model)
 	if states[character] then
 		start(character, "relax")
@@ -5799,6 +8028,8 @@ local function step(s: State, dt: number)
 		local rock = math.sin(s.clock * 5)
 		s.now.Waist *= turn(0, rock * 4, 0)
 		s.now.RightShoulder *= turn(0, rock * 6, 0)
+	elseif s.mode == "train" then -- one press a second, together with the Power
+		mix(PRESS_LOW, PRESS_HIGH, smooth(0.5 - 0.5 * math.cos(s.clock * math.pi * 2)), s.now)
 	elseif s.mode == "throw" then
 		local from, begun = s.from, 0
 		for _, key in KEYS do
