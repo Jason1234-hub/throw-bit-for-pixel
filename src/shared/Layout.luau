@@ -5,6 +5,7 @@ local Layout = {}
 Layout.PLOTS = 6
 Layout.PLOT_WIDTH = 60
 Layout.PLOT_DEPTH = 64
+Layout.FENCE_Z = -1 -- the throwing line; players stay behind it
 
 function Layout.laneX(plot: number): number
 	return (plot - (Layout.PLOTS + 1) / 2) * Layout.PLOT_WIDTH

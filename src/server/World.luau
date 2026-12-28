@@ -116,9 +116,11 @@ local pens: { Folder } = {}
 function World.build()
 	local width = Layout.PLOTS * Layout.PLOT_WIDTH
 	for i, zone in Config.Zones do
-		local ground, accent = PixelModel.rgb(zone.ground), PixelModel.rgb(zone.accent)
+		local accent = PixelModel.rgb(zone.accent)
 		local z = (i - 0.5) * Config.ZONE_LENGTH
-		local base = block(Vector3.new(width, 4, Config.ZONE_LENGTH), Vector3.new(0, -2, z), ground, root)
+		local base = block(Vector3.one, Vector3.new(0, -2, z), accent, root) -- only holds the sign; Scenery makes the ground
+		base.Transparency = 1
+		base.CanCollide, base.CanQuery = false, false
 		sign(base, "ZoneSign", zone.name, accent, UDim2.fromScale(84, 14.4), 40, 270) -- short range, so far signs do not pile up
 		block(Vector3.new(width, 0.3, 2), Vector3.new(0, 0.1, (i - 1) * Config.ZONE_LENGTH + 1), accent, root, Enum.Material.Neon)
 		Scenery.build(i, root)
@@ -128,6 +130,15 @@ function World.build()
 		local color = Color3.fromHSV(plot / Layout.PLOTS, 0.55, 0.95)
 		local floor = block(Vector3.new(Layout.PLOT_WIDTH - 2, 4, Layout.PLOT_DEPTH), Vector3.new(x, -2, -Layout.PLOT_DEPTH / 2), Color3.fromRGB(70, 74, 95), root)
 		block(Vector3.new(Layout.PLOT_WIDTH - 2, 0.4, 2), Vector3.new(x, 0.1, -1), color, root, Enum.Material.Neon)
+		-- Low energy fence on the throwing line: Bits fly over it, players stop at it.
+		local fence = Layout.FENCE_Z
+		for i = 0, 6 do
+			block(Vector3.new(0.7, 2.6, 0.7), Vector3.new(x + (i - 3) * 9.4, 1.3, fence), Color3.fromRGB(44, 44, 70), root)
+		end
+		block(Vector3.new(Layout.PLOT_WIDTH - 2, 0.3, 0.3), Vector3.new(x, 2.5, fence), color, root, Enum.Material.Neon)
+		local glow = block(Vector3.new(Layout.PLOT_WIDTH - 2, 2.2, 0.15), Vector3.new(x, 1.2, fence), color, root, Enum.Material.Neon)
+		glow.Transparency = 0.85
+		glow.CanCollide, glow.CastShadow = false, false
 		local owner = sign(floor, "OwnerSign", "Empty Server Rack", color, UDim2.fromScale(26, 11), 24, 250)
 		owner.Size = UDim2.fromScale(1, 0.5)
 		owner.Position = UDim2.fromScale(0, 0.5)
@@ -153,6 +164,18 @@ function World.build()
 		pens[plot] = pen
 	end
 	block(Vector3.new(width, 40, 2), Vector3.new(0, 16, -Layout.PLOT_DEPTH - 1), Color3.fromRGB(50, 52, 75), root)
+	-- Invisible walls: nobody gets past the throwing line, over it, or off the sides.
+	local function wall(size: Vector3, at: Vector3)
+		local w = block(size, at, Color3.new(), root)
+		w.Name = "Barrier"
+		w.Transparency = 1
+		w.CanQuery, w.CastShadow = false, false
+	end
+	wall(Vector3.new(width + 8, 120, 2), Vector3.new(0, 58, Layout.FENCE_Z + 0.65))
+	for side = -1, 1, 2 do
+		wall(Vector3.new(2, 120, Layout.PLOT_DEPTH + 4), Vector3.new(side * (width / 2 + 1), 58, -Layout.PLOT_DEPTH / 2))
+	end
+	wall(Vector3.new(width + 8, 120, 2), Vector3.new(0, 58, -Layout.PLOT_DEPTH - 1))
 	local spawnAt = Instance.new("SpawnLocation")
 	spawnAt.Anchored = true
 	spawnAt.Neutral = true

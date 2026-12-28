@@ -640,6 +640,12 @@ task.spawn(function() -- income and training, once a second
 		for player, s in sessions do
 			s.state.cash += income(s) * dt
 			Logic.newDay(s.state, Logic.dayOf(os.time()))
+			-- The fence stops everyone; this catches whoever gets past it anyway.
+			local character = player.Character
+			if character and character:GetPivot().Position.Z > Layout.FENCE_Z + 3 then
+				character:PivotTo(Layout.spawnCFrame(s.plot))
+				Remotes.Notice:FireClient(player, "Stay behind the throwing line!", "error")
+			end
 			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
 				Logic.questTrain(s.state, dt)
 				Logic.train(s.state, dt, if s.passes.power2 then 2 else 1)

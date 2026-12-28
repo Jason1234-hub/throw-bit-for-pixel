@@ -1055,6 +1055,9 @@ local function playThrow(who: Player, fx: Fx)
 		local big = if other.size > 0 then Config.Sizes[other.size].scale else 1
 		local _, columns = Sprites.cells(other.species, other.tier, true)
 		local apart = (wide * scale + columns * big) * REVEAL_PIXEL / 2 + 1.5
+		if facing.RightVector.X * fx.sideways > 0 then -- on the side with more room, away from the canyon
+			apart = -apart
+		end
 		local pair = PixelModel.build(other.species, other.tier, facing * CFrame.new(apart, 0, 0), REVEAL_PIXEL * big, true, other.finish)
 		pair.Parent = fxFolder
 		task.spawn(Juice.popModel, pair)

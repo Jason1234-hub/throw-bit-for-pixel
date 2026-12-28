@@ -1,6 +1,6 @@
 --!strict
 -- Themed scenery for each zone: floor, props between the lanes, and a skyline along both edges.
--- Props only stand in the strips between throwing lanes, so they never hide a landing or a reveal.
+-- Props, canyons and ridges are only in the strips between throwing lanes, so they never hide a landing or a reveal.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
@@ -550,8 +550,10 @@ local function arcadeGrid(put: Put) -- glowing lines across the whole floor
 	for i = 1, Config.ZONE_LENGTH // 20 - 1 do
 		put(Layout.PLOTS * Layout.PLOT_WIDTH, 0.25, 0.6, 0, 0, i * 20 - Config.ZONE_LENGTH / 2, if i % 2 == 0 then CYAN else MAGENTA, "neon")
 	end
-	for i = 0, Layout.PLOTS do
-		put(0.6, 0.3, Config.ZONE_LENGTH - 4, (i - Layout.PLOTS / 2) * Layout.PLOT_WIDTH, 0, 1, rgb(140, 90, 255), "neon")
+	for i = 1, Layout.PLOTS - 1 do -- both edges of every strip
+		for side = -1, 1, 2 do
+			put(0.6, 0.3, Config.ZONE_LENGTH - 4, (i - Layout.PLOTS / 2) * Layout.PLOT_WIDTH + side * 10.6, 0, 1, rgb(140, 90, 255), "neon")
+		end
 	end
 end
 
@@ -933,8 +935,142 @@ local function splitDetails(folder: Folder)
 	end
 end
 
+---------------------------------------------------------------- Height: canyons and ridges between the lanes, far mountains
+-- The lanes stay flat, because Bits land and creatures stand there.
+type Relief = {
+	body: { Color3 }, top: { Color3 }, -- rock and what covers it
+	liquid: Color3, foam: Color3, look: string?, -- what runs through the canyons
+	bridge: Color3, haze: Color3, -- the far mountains fade into haze
+}
+local RELIEF: { Relief } = {
+	{ body = { DIRT, DIRT2 }, top = { LEAF, LEAF2 }, liquid = rgb(70, 160, 225), foam = WHITE, bridge = rgb(160, 112, 66), haze = rgb(150, 195, 210) },
+	{ body = { ORANGE, RED }, top = { CREAM, SAND }, liquid = rgb(60, 175, 185), foam = CREAM, bridge = BARK, haze = rgb(236, 205, 165) },
+	{ body = { CLIFF, CLIFF2 }, top = { SNOW, WHITE }, liquid = rgb(70, 140, 225), foam = WHITE, look = "glass", bridge = rgb(170, 215, 250), haze = rgb(200, 222, 248) },
+	{ body = { ROCK, ROCK2 }, top = { rgb(88, 58, 58), ROCK2 }, liquid = LAVA, foam = EMBER, look = "neon", bridge = rgb(100, 72, 74), haze = rgb(96, 52, 50) },
+	{ body = { NAVY, rgb(52, 40, 104) }, top = { rgb(74, 46, 134), rgb(58, 44, 118) }, liquid = rgb(30, 120, 170), foam = MAGENTA, look = "neon", bridge = MAGENTA, haze = rgb(60, 40, 120) },
+	{ body = { MUD, rgb(56, 66, 44) }, top = { MOSS, rgb(58, 90, 48) }, liquid = rgb(74, 170, 60), foam = SLIME, look = "neon", bridge = rgb(98, 70, 48), haze = rgb(62, 84, 66) },
+	{ body = { SHADE, CLOUD2 }, top = { WHITE, CLOUD }, liquid = rgb(84, 150, 230), foam = BLUSH, bridge = GOLD, haze = rgb(205, 222, 248) },
+	{ body = { VOID, VOID2 }, top = { rgb(74, 54, 128), VOID2 }, liquid = rgb(78, 40, 160), foam = VIOLET, look = "neon", bridge = INDIGO, haze = rgb(40, 28, 74) },
+}
+local STRIP = 20 -- studs; width of the strip between two lanes
+local DEEP = 14 -- studs from the ground down to the canyon floor
+local MARGIN = 10 -- level ground at both ends of a zone
+
+-- Where along a strip its canyon and its ridge are. Neighbours are swapped, so every view has both.
+local function spans(zone: number, lane: number): (number, number, number, number)
+	local middle = Config.ZONE_LENGTH / 2
+	if (zone + lane) % 2 == 0 then
+		return MARGIN, middle - 4, middle + 4, Config.ZONE_LENGTH - MARGIN
+	end
+	return middle + 4, Config.ZONE_LENGTH - MARGIN, MARGIN, middle - 4
+end
+
+type Spot = { y: number, z: number }
+
+-- Sunken river with ledges on both sides, a bridge and a fall. Gives back spots for props.
+local function canyon(put: Put, rng: Random, from: number, to: number, r: Relief): { Spot }
+	local long = to - from
+	put(STRIP, 1, long, 0, -DEEP - 1, (from + to) / 2, r.liquid, r.look)
+	local cells = 5
+	local step = long / cells
+	local fall = rng:NextInteger(0, 1) * 4 -- the first or the last cell
+	for i = 0, cells - 1 do
+		local z = from + (i + 0.5) * step
+		for side = -1, 1, 2 do
+			local tall, wide = rng:NextInteger(4, 10), rng:NextNumber(2, 4)
+			put(wide, tall, step, side * (STRIP - wide) / 2, -DEEP, z, r.body[(i + side) % 2 + 1])
+			put(wide + 0.4, 0.7, step, side * (STRIP - wide - 0.4) / 2, tall - DEEP, z, r.top[i % 2 + 1])
+			if i == fall and side == 1 then
+				put(0.8, DEEP - tall, 6, side * (STRIP / 2 - 0.6), tall - DEEP, z, r.liquid, r.look)
+				put(wide + 1.2, 0.5, 6, side * (STRIP - wide - 1.2) / 2, tall - DEEP + 0.7, z, r.liquid, r.look)
+				put(0.8, tall, 6, side * (STRIP / 2 - wide - 0.8), -DEEP, z, r.liquid, r.look)
+				put(2, 1, 7.4, side * (STRIP / 2 - wide - 1.4), -DEEP, z, r.foam, r.look)
+			end
+		end
+	end
+	local middle = (from + to) / 2
+	put(STRIP + 4, 0.8, 5, 0, -0.5, middle, r.bridge)
+	for side = -1, 1, 2 do
+		put(STRIP + 4, 0.5, 0.5, 0, 2.2, middle + side * 2.3, r.bridge:Lerp(WHITE, 0.2))
+		for x = -1, 1 do
+			put(0.7, 2.6, 0.7, x * 10, 0, middle + side * 2.3, r.bridge:Lerp(BLACK, 0.25))
+		end
+	end
+	local spots = {}
+	for side = -1, 1, 2 do -- islands to stand something on
+		local z = middle + side * long * 0.27
+		put(12, 4, 12, 0, -DEEP, z, r.body[1])
+		put(12.6, 0.8, 12.6, 0, 4 - DEEP, z, r.top[1])
+		table.insert(spots, { y = 4.8 - DEEP, z = z })
+	end
+	return spots
+end
+
+-- A long hill in steps, highest in the middle. Gives back spots for props.
+local function ridge(put: Put, rng: Random, from: number, to: number, r: Relief): { Spot }
+	local cells = 5
+	local step = (to - from) / cells
+	local spots = {}
+	for i = 0, cells - 1 do
+		local z = from + (i + 0.5) * step
+		local swell = math.sin(math.pi * (i + 0.5) / cells)
+		local low = 1.4 + math.floor(swell * 2 + rng:NextNumber())
+		local high = low + 1.6 + math.floor(swell * 3)
+		local shift = rng:NextInteger(-1, 1)
+		put(STRIP, low, step, 0, 0, z, r.body[i % 2 + 1])
+		put(STRIP + 0.8, 0.7, step, 0, low, z, r.top[i % 2 + 1])
+		put(14, high - low, step - 2, shift, low, z, r.body[(i + 1) % 2 + 1])
+		put(14.8, 0.7, step - 1.2, shift, high, z, r.top[(i + 1) % 2 + 1])
+		if i % 2 == 1 then
+			table.insert(spots, { y = high + 0.7, z = z })
+		else
+			put(8, 2.4, 9, -shift, high + 0.7, z, r.body[i % 2 + 1])
+			put(8.8, 0.7, 9.8, -shift, high + 3.1, z, r.top[i % 2 + 1])
+		end
+	end
+	return spots
+end
+
+-- Stepped mountains far behind the side walls. Paler than the walls, so they look further away.
+local function farRange(put: Put, rng: Random, r: Relief)
+	for layer = 0, 1 do
+		for i = 0, 2 do
+			local x, z = -(70 + layer * 55 + rng:NextNumber(0, 14)), (i + 0.5 + layer * 0.4) * Config.ZONE_LENGTH / 3
+			local tall, wide = rng:NextNumber(46, 62) + layer * 26, rng:NextNumber(62, 78)
+			local y = -20
+			for part = 0, 3 do
+				local h = tall * ({ 0.45, 0.25, 0.18, 0.12 })[part + 1] + (if part == 0 then 20 else 0)
+				local w = wide * (1 - part * 0.24)
+				local color = if part == 3 then r.top[1] else r.body[(part + i) % 2 + 1]
+				local p = put(w * 0.7, h, w, x, y, z, color:Lerp(r.haze, 0.5 + layer * 0.22))
+				p.CastShadow = false
+				y += h
+			end
+		end
+	end
+end
+
+-- The ground itself: thick lanes with a gap wherever a canyon runs.
+local function ground(put: Put, zone: number, r: Relief)
+	local color = PixelModel.rgb(Config.Zones[zone].ground)
+	local half, long = Layout.PLOTS * Layout.PLOT_WIDTH / 2, Config.ZONE_LENGTH
+	local function slab(left: number, right: number, from: number, to: number)
+		put(right - left, 4, to - from, (left + right) / 2, -4, (from + to) / 2, color)
+		put(right - left, DEEP - 3, to - from, (left + right) / 2, -DEEP - 1, (from + to) / 2, r.body[1])
+	end
+	for lane = 1, Layout.PLOTS do
+		local x = Layout.laneX(lane)
+		local side = (Layout.PLOT_WIDTH - STRIP) / 2
+		slab(if lane == 1 then -half else x - side, if lane == Layout.PLOTS then half else x + side, 0, long)
+		if lane < Layout.PLOTS then
+			local from, to = spans(zone, lane)
+			slab(x + side, x + side + STRIP, 0, from)
+			slab(x + side, x + side + STRIP, to, long)
+		end
+	end
+end
+
 local TILE = 18 -- studs
-local PROP_GAP = 28 -- studs between props in a strip, roughly
 local SIDE_SLICE = 14 -- studs, roughly; the side walls are drawn 10 wide and enlarged to this
 
 function Scenery.build(zone: number, parent: Instance)
@@ -954,21 +1090,38 @@ function Scenery.build(zone: number, parent: Instance)
 				local color = theme.tiles[math.clamp(math.floor(n * #theme.tiles) + 1, 1, #theme.tiles)]
 				local glows = color == LAVA or color == VIOLET
 				local size = if glows then 8 else TILE
-				floor(size, 0.2, size, (i + 0.5) * TILE - half, 0, start + 2 + (j + 0.5) * TILE, color, if glows then "neon" else theme.tileLook)
+				-- Cut off where a strip between two lanes begins, so no tile hangs over a canyon.
+				local x = (i + 0.5) * TILE - half
+				local left, right = x - size / 2, x + size / 2
+				local strip = math.round(x / Layout.PLOT_WIDTH) * Layout.PLOT_WIDTH
+				if math.abs(strip) < half then
+					if x < strip then
+						right = math.min(right, strip - STRIP / 2)
+					else
+						left = math.max(left, strip + STRIP / 2)
+					end
+				end
+				if right - left < 3 then
+					continue
+				end
+				floor(right - left, 0.2, size, (left + right) / 2, 0, start + 2 + (j + 0.5) * TILE, color, if glows then "neon" else theme.tileLook)
 			end
 		end
 	end
 
-	-- Props in the strips between lanes. Neighbouring strips are staggered.
+	-- Every strip between two lanes has a canyon and a ridge, with props down in one and up on the other.
+	local relief = RELIEF[zone]
+	ground(builder(folder, CFrame.new(0, 0, start)), zone, relief)
 	local step = 0
-	local perStrip = Config.ZONE_LENGTH // PROP_GAP
 	for lane = 1, Layout.PLOTS - 1 do
 		local x = (Layout.laneX(lane) + Layout.laneX(lane + 1)) / 2
-		for j = 0, perStrip - 1 do
-			step += 1
-			local z = start + 12 + j * Config.ZONE_LENGTH / perStrip + lane % 2 * 5
-			local spot = CFrame.new(x + rng:NextNumber(-1.5, 1.5), 0, z)
-			theme.props[(step + lane) % #theme.props + 1](builder(folder, spot), rng)
+		local put = builder(folder, CFrame.new(x, 0, start))
+		local low, high, from, to = spans(zone, lane)
+		for _, spots in { canyon(put, rng, low, high, relief), ridge(put, rng, from, to, relief) } do
+			for _, spot in spots do
+				step += 1
+				theme.props[(step + lane) % #theme.props + 1](builder(folder, CFrame.new(x, spot.y, start + spot.z)), rng)
+			end
 		end
 	end
 
@@ -981,6 +1134,10 @@ function Scenery.build(zone: number, parent: Instance)
 			local spot = CFrame.new(side * (half + 7 * scale), 0, start + (i + 0.5) * 10 * scale) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
 			theme.edge(builder(folder, spot, scale), rng, k)
 		end
+	end
+	for side = -1, 1, 2 do
+		local spot = CFrame.new(side * half, 0, start + if side > 0 then Config.ZONE_LENGTH else 0) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
+		farRange(builder(folder, spot), rng, relief)
 	end
 	if theme.extra then
 		theme.extra(builder(folder, CFrame.new(0, 0, start + Config.ZONE_LENGTH / 2)), rng)
