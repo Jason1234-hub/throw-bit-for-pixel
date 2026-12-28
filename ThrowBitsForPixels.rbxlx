@@ -226,6 +226,29 @@ Config.REBOOT_BONUS = 0.5 -- +50% cash and Power per reboot
 
 Config.INDEX_BONUS = 0.05 -- +5% cash and Power for every zone whose creatures are all in the index
 
+-- Rewards are minutes of the player's own income (cash) and training (power), so they fit every stage.
+-- lucky = the next throw is at least this tier.
+export type Reward = { cash: number, power: number, lucky: number }
+Config.Daily = { -- one per day in a row; missing a day starts again at the first
+	{ cash = 3, power = 1, lucky = 0 }, -- small, so a new player does not skip the first upgrades
+	{ cash = 15, power = 1, lucky = 0 },
+	{ cash = 20, power = 2, lucky = 4 },
+	{ cash = 25, power = 2, lucky = 0 },
+	{ cash = 30, power = 3, lucky = 0 },
+	{ cash = 40, power = 3, lucky = 0 },
+	{ cash = 60, power = 5, lucky = 5 },
+} :: { Reward }
+
+-- Three quests a day, the same for everyone: one from each group. They change at midnight UTC.
+export type Quest = { kind: string, goal: number, text: string }
+Config.Quests = {
+	{ { kind = "throw", goal = 15, text = "Throw 15 Bits" }, { kind = "train", goal = 120, text = "Overclock for 120 seconds" } },
+	{ { kind = "perfect", goal = 5, text = "Land 5 PERFECT throws" }, { kind = "row", goal = 2, text = "Land 2 PERFECT throws in a row" } },
+	{ { kind = "tier4", goal = 1, text = "Find an 8-Bit pixel or better" }, { kind = "tier3", goal = 3, text = "Find 3 pixels of 4-Bit or better" } },
+} :: { { Quest } }
+Config.QUEST_REWARD = { cash = 10, power = 2, lucky = 0 } :: Reward
+Config.QUEST_ALL_LUCKY = 4 -- claiming all three also gives a lucky throw of at least this tier
+
 return Config
 ]]></string>
         </Properties>
@@ -529,6 +552,11 @@ export type State = {
 	throws: number,
 	lastSeen: number,
 	reboots: number,
+	dailyDay: number, -- the day (UTC, counted from 1970) of the last daily reward
+	streak: number,
+	questDay: number,
+	quests: { number }, -- progress of today's three; -1 = claimed
+	lucky: { number }, -- lucky throws waiting: the lowest tier of each, best one last
 	inv: { [string]: number }, -- "species:tier" -> how many you own
 	index: { [string]: boolean }, -- everything ever collected
 }
@@ -537,7 +565,8 @@ export type Entry = { key: string, species: number, tier: number, income: number
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
-		throws = 0, lastSeen = 0, reboots = 0, inv = {}, index = {},
+		throws = 0, lastSeen = 0, reboots = 0,
+		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, index = {},
 	}
 end
 
@@ -576,6 +605,21 @@ function Logic.sanitize(raw: any): State
 	st.throws = num("throws", 0, 1e15, true)
 	st.lastSeen = num("lastSeen", 0, 1e12, true)
 	st.reboots = num("reboots", 0, 1e4, true)
+	st.dailyDay = num("dailyDay", 0, 1e6, true)
+	st.streak = num("streak", 0, 1e6, true)
+	st.questDay = num("questDay", 0, 1e6, true)
+	for _, tier in (if type(raw.lucky) == "table" then raw.lucky else {}) :: any do
+		if type(tier) == "number" and Config.Tiers[tier] and #st.lucky < 50 then
+			table.insert(st.lucky, tier)
+		end
+	end
+	table.sort(st.lucky)
+	for i in st.quests do
+		local v = if type(raw.quests) == "table" then raw.quests[i] else nil
+		if type(v) == "number" and v == v then
+			st.quests[i] = math.clamp(v, -1, 1e6)
+		end
+	end
 	for key, count in (if type(raw.inv) == "table" then raw.inv else {}) :: any do
 		if type(key) == "string" and Logic.parseKey(key) and type(count) == "number" and (count :: number) >= 1 then
 			st.inv[key] = math.floor(count)
@@ -835,6 +879,116 @@ function Logic.buy(st: State, kind: string): boolean
 		st.slots += 1
 	end
 	return true
+end
+
+---------------------------------------------------------------- Daily reward and quests
+function Logic.dayOf(now: number): number
+	return now // 86400
+end
+
+function Logic.quests(day: number): { Config.Quest }
+	local out = {}
+	for i, group in Config.Quests do
+		out[i] = group[day // 2 ^ (i - 1) % #group + 1]
+	end
+	return out
+end
+
+-- Starts a new set of quests when the day changes.
+function Logic.newDay(st: State, day: number)
+	if day > st.questDay then
+		st.questDay = day
+		st.quests = { 0, 0, 0 }
+	end
+end
+
+local function advance(st: State, kind: string, amount: number)
+	for i, quest in Logic.quests(st.questDay) do
+		if quest.kind == kind and st.quests[i] >= 0 then
+			st.quests[i] = math.min(st.quests[i] + amount, quest.goal)
+		end
+	end
+end
+
+function Logic.questTrain(st: State, seconds: number)
+	advance(st, "train", seconds)
+end
+
+function Logic.questThrow(st: State, perfect: boolean, tier: number)
+	advance(st, "throw", 1)
+	if perfect then
+		advance(st, "perfect", 1)
+		advance(st, "row", 1)
+	else
+		for i, quest in Logic.quests(st.questDay) do -- a miss breaks an unfinished row
+			if quest.kind == "row" and st.quests[i] >= 0 and st.quests[i] < quest.goal then
+				st.quests[i] = 0
+			end
+		end
+	end
+	for lowest = 3, tier do
+		advance(st, "tier" .. lowest, 1)
+	end
+end
+
+-- What a reward is worth to this player right now.
+function Logic.rewardWorth(st: State, reward: Config.Reward): (number, number)
+	local cash = math.max(25 * reward.cash, math.floor(Logic.income(st) * reward.cash * 60))
+	return cash, math.floor(Config.Trainers[st.trainer].gain * Logic.bonus(st) * reward.power * 60)
+end
+
+local function addLucky(st: State, tier: number)
+	if tier > 0 then
+		table.insert(st.lucky, tier)
+		table.sort(st.lucky)
+	end
+end
+
+local function give(st: State, reward: Config.Reward): (number, number)
+	local cash, power = Logic.rewardWorth(st, reward)
+	st.cash += cash
+	st.power += power
+	addLucky(st, reward.lucky)
+	return cash, power
+end
+
+-- The place in Config.Daily of the reward for this day (claimed already or not).
+function Logic.dailyStep(st: State, day: number): number
+	local streak = if day <= st.dailyDay then st.streak elseif day == st.dailyDay + 1 then st.streak + 1 else 1
+	return math.max(streak - 1, 0) % #Config.Daily + 1
+end
+
+function Logic.claimDaily(st: State, day: number): (number?, number?)
+	if day <= st.dailyDay then
+		return nil, nil
+	end
+	local reward = Config.Daily[Logic.dailyStep(st, day)]
+	st.streak = if day == st.dailyDay + 1 then st.streak + 1 else 1
+	st.dailyDay = day
+	return give(st, reward)
+end
+
+function Logic.claimQuest(st: State, i: number): (number?, number?)
+	local quest = Logic.quests(st.questDay)[i]
+	if not quest or st.quests[i] < quest.goal then
+		return nil, nil
+	end
+	st.quests[i] = -1
+	if st.quests[1] < 0 and st.quests[2] < 0 and st.quests[3] < 0 then
+		addLucky(st, Config.QUEST_ALL_LUCKY)
+	end
+	return give(st, Config.QUEST_REWARD)
+end
+
+-- How many rewards are waiting to be claimed.
+function Logic.claimable(st: State, day: number): number
+	local count = if day > st.dailyDay then 1 else 0
+	for i, quest in Logic.quests(st.questDay) do
+		if st.quests[i] >= quest.goal then
+			count += 1
+		end
+	end
+	return count
 end
 
 function Logic.offlineCash(st: State, now: number): number
@@ -1636,11 +1790,13 @@ Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, 
 	local flight = Logic.flightTime(studs)
 	local species, tier = Logic.roll(function()
 		return rng:NextNumber()
-	end, zone, Config.Bits[st.bit].luck, if st.throws == 0 then Config.FIRST_THROW_TIER else 1)
+	end, zone, Config.Bits[st.bit].luck, math.max(1, table.remove(st.lucky) or 1, if st.throws == 0 then Config.FIRST_THROW_TIER else 1))
 	local reveal = Logic.revealTime(tier)
 	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
 	local isNew = Logic.add(st, species, tier)
 	st.throws += 1
+	Logic.newDay(st, Logic.dayOf(os.time()))
+	Logic.questThrow(st, acc >= Config.PERFECT, tier)
 	Remotes.ThrowFx:FireAllClients(player, {
 		plot = s.plot, bit = st.bit, studs = studs, sideways = rng:NextNumber(-10, 10), flight = flight,
 		species = species, tier = tier, isNew = isNew, perfect = acc >= Config.PERFECT, zone = zone,
@@ -1669,6 +1825,18 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 	elseif kind == "home" then
 		if player.Character then
 			player.Character:PivotTo(Layout.spawnCFrame(s.plot))
+		end
+	elseif kind == "daily" or string.match(kind, "^quest[123]$") then
+		local day = Logic.dayOf(os.time())
+		Logic.newDay(s.state, day)
+		local cash, power
+		if kind == "daily" then
+			cash, power = Logic.claimDaily(s.state, day)
+		else
+			cash, power = Logic.claimQuest(s.state, tonumber(string.sub(kind, 6)) :: number)
+		end
+		if cash and power then
+			Remotes.Notice:FireClient(player, "+$" .. Logic.short(cash) .. "  +" .. Logic.short(power) .. " POWER", "buy")
 		end
 	elseif kind == "reboot" then
 		if os.clock() < s.busyUntil then
@@ -1724,7 +1892,9 @@ task.spawn(function() -- income and training, once a second
 		local dt = task.wait(1)
 		for player, s in sessions do
 			s.state.cash += income(s) * dt
+			Logic.newDay(s.state, Logic.dayOf(os.time()))
 			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
+				Logic.questTrain(s.state, dt)
 				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.bonus(s.state) * multiplier(s, Config.PASS_2X_POWER)
 			end
 			local stats = player:FindFirstChild("leaderstats")
@@ -4178,6 +4348,97 @@ button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL,
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
+---------------------------------------------------------------- Daily reward and quests
+local dailyPanel = panel("DAILY")
+local GREY = Color3.fromRGB(110, 110, 125)
+local days: { { box: Frame, title: TextLabel, prize: TextLabel } } = {}
+for i, reward in Config.Daily do
+	local box = frame(dailyPanel, UDim2.fromOffset(84, 92), UDim2.fromOffset(15 + (i - 1) * 91, 54), PANEL)
+	days[i] = {
+		box = box,
+		title = label(box, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 4), "DAY " .. i, 17, WHITE),
+		prize = label(box, UDim2.new(1, -4, 0, 60), UDim2.fromOffset(2, 28), "", 14, GREEN),
+	}
+	if reward.lucky > 0 then
+		outline(box, 3)
+	end
+end
+local dailyClaim = button(dailyPanel, UDim2.fromOffset(300, 44), UDim2.new(0.5, -150, 0, 156), "", GREEN, function()
+	ActionRemote:FireServer("daily")
+end)
+local questTitle = label(dailyPanel, UDim2.new(1, -30, 0, 24), UDim2.fromOffset(15, 210), "", 18, YELLOW)
+local questRows: { { text: TextLabel, fill: Frame, claim: TextButton } } = {}
+for i = 1, 3 do
+	local row = frame(dailyPanel, UDim2.new(1, -30, 0, 60), UDim2.fromOffset(15, 238 + (i - 1) * 66), PANEL)
+	local text = label(row, UDim2.new(1, -170, 0, 32), UDim2.fromOffset(12, 3), "", 18, WHITE)
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	local bar = frame(row, UDim2.new(1, -176, 0, 12), UDim2.fromOffset(12, 40), DARK)
+	local claim = button(row, UDim2.fromOffset(136, 44), UDim2.new(1, -146, 0, 8), "", GREEN, function()
+		ActionRemote:FireServer("quest" .. i)
+	end)
+	claim.TextSize = 18
+	questRows[i] = { text = text, fill = frame(bar, UDim2.fromScale(0, 1), UDim2.fromScale(0, 0), BLUE), claim = claim }
+end
+local questFoot = label(dailyPanel, UDim2.new(1, -30, 0, 32), UDim2.fromOffset(15, 440), "", 16, WHITE)
+
+local dailyButton = button(gui, UDim2.fromOffset(120, 62), UDim2.new(1, -134, 0.5, 14), "DAILY", PANEL, function()
+	toggle(dailyPanel)
+end)
+dailyButton.TextSize = 18
+
+local function prizeText(st: Logic.State, reward: Config.Reward): string
+	local cash, power = Logic.rewardWorth(st, reward)
+	return "$" .. Logic.short(cash) .. "\n+" .. Logic.short(power) .. " PWR" .. (if reward.lucky > 0 then "\nLUCKY " .. Config.Tiers[reward.lucky].name else "")
+end
+local waitingBefore = 0
+local function drawDaily(st: Logic.State)
+	local now = os.time()
+	local day = Logic.dayOf(now)
+	local ready, step = day > st.dailyDay, Logic.dailyStep(st, day)
+	for i, d in days do
+		local past = i < step or (i == step and not ready)
+		d.box.BackgroundColor3 = if past then Color3.fromRGB(38, 92, 58) elseif i == step then BLUE else PANEL
+		d.prize.Text = if past then "CLAIMED" else prizeText(st, Config.Daily[i])
+	end
+	dailyClaim.Text = if ready then "CLAIM DAY " .. step else "COME BACK TOMORROW"
+	dailyClaim.BackgroundColor3 = if ready then GREEN else GREY
+	local left = 86400 - now % 86400
+	questTitle.Text = "TODAY'S QUESTS     new in " .. left // 3600 .. "h " .. left % 3600 // 60 .. "m"
+	local claimed = 0
+	for i, quest in Logic.quests(st.questDay) do
+		local progress, row = st.quests[i], questRows[i]
+		local done = progress < 0
+		claimed += if done then 1 else 0
+		row.text.Text = quest.text .. (if done then "" else "   " .. math.floor(progress) .. "/" .. quest.goal)
+		row.fill.Size = UDim2.fromScale(if done then 1 else progress / quest.goal, 1)
+		row.fill.BackgroundColor3 = if done or progress >= quest.goal then GREEN else BLUE
+		row.claim.Text = if done then "DONE" elseif progress >= quest.goal then "CLAIM" else prizeText(st, Config.QUEST_REWARD)
+		row.claim.TextSize = if not done and progress < quest.goal then 14 else 20
+		row.claim.BackgroundColor3 = if not done and progress >= quest.goal then GREEN else GREY
+	end
+	questFoot.Text = "Claim all three (" .. claimed .. "/3): lucky throw, at least " .. Config.Tiers[Config.QUEST_ALL_LUCKY].name
+	local waiting = Logic.claimable(st, day)
+	dailyButton.Text = if waiting > 0 then "DAILY\n" .. waiting .. " READY" else "DAILY"
+	dailyButton.BackgroundColor3 = if waiting > 0 then PINK else PANEL
+	if waiting > waitingBefore then
+		Juice.punch(dailyButton, 1.4)
+	end
+	waitingBefore = waiting
+end
+-- Tells the player when a throw or training finishes a quest.
+local function checkQuests(before: Logic.State, now: Logic.State)
+	if before.questDay == now.questDay then
+		for i, quest in Logic.quests(now.questDay) do
+			if before.quests[i] >= 0 and before.quests[i] < quest.goal and now.quests[i] >= quest.goal then
+				notice("QUEST DONE: " .. quest.text)
+				noticeLabel.TextColor3 = GREEN
+				Juice.punch(noticeLabel, 1.4)
+				Sfx.jingle({ 0, 7, 12 }, 0.08, 0.7)
+			end
+		end
+	end
+end
+
 local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
 	rebootSure = 0
 	drawReboot()
@@ -4194,6 +4455,8 @@ soundButton.TextSize = 15
 local function goal(st: Logic.State): string
 	if st.throws == 0 then
 		return "Press THROW, then press again when the marker hits the middle!"
+	elseif #st.lucky > 0 then
+		return "LUCKY THROW" .. (if #st.lucky > 1 then " x" .. #st.lucky else "") .. " ready: your next pixel is at least " .. Config.Tiers[st.lucky[#st.lucky]].name .. "!"
 	elseif st.power < 20 then
 		return "Stand on the orange OVERCLOCK pad to gain Power and throw further"
 	elseif st.power >= Logic.rebootPower(st) then
@@ -4252,7 +4515,9 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Sfx.jingle({ 0, 7, 12 }, 0.08, 0.7)
 	end
 	drawReboot()
+	drawDaily(st)
 	if previous then
+		checkQuests(previous, st)
 		checkZones(previous, st)
 	end
 	if aimZone > Logic.zoneAt(Logic.distance(st.power, 1)) then

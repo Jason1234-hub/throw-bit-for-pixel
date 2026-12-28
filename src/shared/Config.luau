@@ -82,4 +82,27 @@ Config.REBOOT_BONUS = 0.5 -- +50% cash and Power per reboot
 
 Config.INDEX_BONUS = 0.05 -- +5% cash and Power for every zone whose creatures are all in the index
 
+-- Rewards are minutes of the player's own income (cash) and training (power), so they fit every stage.
+-- lucky = the next throw is at least this tier.
+export type Reward = { cash: number, power: number, lucky: number }
+Config.Daily = { -- one per day in a row; missing a day starts again at the first
+	{ cash = 3, power = 1, lucky = 0 }, -- small, so a new player does not skip the first upgrades
+	{ cash = 15, power = 1, lucky = 0 },
+	{ cash = 20, power = 2, lucky = 4 },
+	{ cash = 25, power = 2, lucky = 0 },
+	{ cash = 30, power = 3, lucky = 0 },
+	{ cash = 40, power = 3, lucky = 0 },
+	{ cash = 60, power = 5, lucky = 5 },
+} :: { Reward }
+
+-- Three quests a day, the same for everyone: one from each group. They change at midnight UTC.
+export type Quest = { kind: string, goal: number, text: string }
+Config.Quests = {
+	{ { kind = "throw", goal = 15, text = "Throw 15 Bits" }, { kind = "train", goal = 120, text = "Overclock for 120 seconds" } },
+	{ { kind = "perfect", goal = 5, text = "Land 5 PERFECT throws" }, { kind = "row", goal = 2, text = "Land 2 PERFECT throws in a row" } },
+	{ { kind = "tier4", goal = 1, text = "Find an 8-Bit pixel or better" }, { kind = "tier3", goal = 3, text = "Find 3 pixels of 4-Bit or better" } },
+} :: { { Quest } }
+Config.QUEST_REWARD = { cash = 10, power = 2, lucky = 0 } :: Reward
+Config.QUEST_ALL_LUCKY = 4 -- claiming all three also gives a lucky throw of at least this tier
+
 return Config

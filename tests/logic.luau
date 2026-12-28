@@ -77,6 +77,38 @@ for zone = 1, 8 do
 		assert(Logic.distance(Logic.aimPower(50, zone), a / 100) <= Logic.distance(50, a / 100))
 	end
 end
+-- daily reward: seven steps, a missed day starts again, one claim a day
+local dy = Logic.newState(); Logic.add(dy, 1, 3)
+for i = 1, 9 do
+	assert(Logic.dailyStep(dy, 100 + i) == (i - 1) % 7 + 1)
+	local before = dy.cash
+	local worth, power = Logic.rewardWorth(dy, Config.Daily[(i - 1) % 7 + 1])
+	dy.lucky = {}
+	local cash, gained = Logic.claimDaily(dy, 100 + i)
+	assert(cash == worth and gained == power and dy.cash == before + cash and (dy.lucky[1] or 0) == Config.Daily[(i - 1) % 7 + 1].lucky)
+	assert(not Logic.claimDaily(dy, 100 + i) and not Logic.claimDaily(dy, 99 + i) and Logic.dailyStep(dy, 100 + i) == (i - 1) % 7 + 1)
+end
+assert(Logic.dailyStep(dy, 111) == 1 and Logic.claimDaily(dy, 111) and dy.streak == 1)
+-- quests: every one can be finished, claimed once, and resets the next day
+local kinds = {}
+for day = 1000, 1007 do
+	local q = Logic.newState(); Logic.newDay(q, day)
+	local list = Logic.quests(day); assert(#list == 3)
+	for i, quest in list do kinds[quest.kind] = true; assert(not Logic.claimQuest(q, i)) end
+	Logic.questThrow(q, true, 1); Logic.questThrow(q, false, 1)
+	for i, quest in list do if quest.kind == "row" then assert(q.quests[i] == 0, "a miss breaks the row") end end
+	for _ = 1, 20 do Logic.questThrow(q, true, 5) end
+	Logic.questThrow(q, false, 1); Logic.questTrain(q, 500)
+	assert(Logic.claimable(q, day) == 4)
+	assert(Logic.claimQuest(q, 1) and Logic.claimQuest(q, 2) and #q.lucky == 0 and Logic.claimQuest(q, 3) and q.lucky[1] == Config.QUEST_ALL_LUCKY)
+	assert(not Logic.claimQuest(q, 1) and not Logic.claimQuest(q, 4) and Logic.claimable(q, day) == 1)
+	Logic.questThrow(q, true, 7); assert(q.quests[1] == -1)
+	local kept = Logic.sanitize(q); assert(kept.quests[3] == -1 and kept.lucky[1] == q.lucky[1] and kept.questDay == day)
+	Logic.newDay(q, day - 1); assert(q.quests[1] == -1); Logic.newDay(q, day + 1); assert(q.quests[1] == 0)
+end
+for _, group in Config.Quests do for _, quest in group do assert(kinds[quest.kind], quest.kind .. " never comes up") end end
+assert(Logic.sanitize({ quests = "x", lucky = 99 }).quests[2] == 0)
+local two = Logic.sanitize({ lucky = { 5, 99, "x", 4 } }).lucky; assert(#two == 2 and two[2] == 5) -- they stack, best last
 -- bad saves
 local bad = Logic.sanitize({ cash = 0/0, power = -5, bit = 99, inv = { ["99:1"] = 5, ["1:2"] = 2.7, [3] = 1 }, index = "x" })
 assert(bad.cash == 0 and bad.power == 10 and bad.bit == 8 and bad.inv["1:2"] == 2 and bad.inv["99:1"] == nil)

@@ -452,6 +452,97 @@ button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL,
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
+---------------------------------------------------------------- Daily reward and quests
+local dailyPanel = panel("DAILY")
+local GREY = Color3.fromRGB(110, 110, 125)
+local days: { { box: Frame, title: TextLabel, prize: TextLabel } } = {}
+for i, reward in Config.Daily do
+	local box = frame(dailyPanel, UDim2.fromOffset(84, 92), UDim2.fromOffset(15 + (i - 1) * 91, 54), PANEL)
+	days[i] = {
+		box = box,
+		title = label(box, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 4), "DAY " .. i, 17, WHITE),
+		prize = label(box, UDim2.new(1, -4, 0, 60), UDim2.fromOffset(2, 28), "", 14, GREEN),
+	}
+	if reward.lucky > 0 then
+		outline(box, 3)
+	end
+end
+local dailyClaim = button(dailyPanel, UDim2.fromOffset(300, 44), UDim2.new(0.5, -150, 0, 156), "", GREEN, function()
+	ActionRemote:FireServer("daily")
+end)
+local questTitle = label(dailyPanel, UDim2.new(1, -30, 0, 24), UDim2.fromOffset(15, 210), "", 18, YELLOW)
+local questRows: { { text: TextLabel, fill: Frame, claim: TextButton } } = {}
+for i = 1, 3 do
+	local row = frame(dailyPanel, UDim2.new(1, -30, 0, 60), UDim2.fromOffset(15, 238 + (i - 1) * 66), PANEL)
+	local text = label(row, UDim2.new(1, -170, 0, 32), UDim2.fromOffset(12, 3), "", 18, WHITE)
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	local bar = frame(row, UDim2.new(1, -176, 0, 12), UDim2.fromOffset(12, 40), DARK)
+	local claim = button(row, UDim2.fromOffset(136, 44), UDim2.new(1, -146, 0, 8), "", GREEN, function()
+		ActionRemote:FireServer("quest" .. i)
+	end)
+	claim.TextSize = 18
+	questRows[i] = { text = text, fill = frame(bar, UDim2.fromScale(0, 1), UDim2.fromScale(0, 0), BLUE), claim = claim }
+end
+local questFoot = label(dailyPanel, UDim2.new(1, -30, 0, 32), UDim2.fromOffset(15, 440), "", 16, WHITE)
+
+local dailyButton = button(gui, UDim2.fromOffset(120, 62), UDim2.new(1, -134, 0.5, 14), "DAILY", PANEL, function()
+	toggle(dailyPanel)
+end)
+dailyButton.TextSize = 18
+
+local function prizeText(st: Logic.State, reward: Config.Reward): string
+	local cash, power = Logic.rewardWorth(st, reward)
+	return "$" .. Logic.short(cash) .. "\n+" .. Logic.short(power) .. " PWR" .. (if reward.lucky > 0 then "\nLUCKY " .. Config.Tiers[reward.lucky].name else "")
+end
+local waitingBefore = 0
+local function drawDaily(st: Logic.State)
+	local now = os.time()
+	local day = Logic.dayOf(now)
+	local ready, step = day > st.dailyDay, Logic.dailyStep(st, day)
+	for i, d in days do
+		local past = i < step or (i == step and not ready)
+		d.box.BackgroundColor3 = if past then Color3.fromRGB(38, 92, 58) elseif i == step then BLUE else PANEL
+		d.prize.Text = if past then "CLAIMED" else prizeText(st, Config.Daily[i])
+	end
+	dailyClaim.Text = if ready then "CLAIM DAY " .. step else "COME BACK TOMORROW"
+	dailyClaim.BackgroundColor3 = if ready then GREEN else GREY
+	local left = 86400 - now % 86400
+	questTitle.Text = "TODAY'S QUESTS     new in " .. left // 3600 .. "h " .. left % 3600 // 60 .. "m"
+	local claimed = 0
+	for i, quest in Logic.quests(st.questDay) do
+		local progress, row = st.quests[i], questRows[i]
+		local done = progress < 0
+		claimed += if done then 1 else 0
+		row.text.Text = quest.text .. (if done then "" else "   " .. math.floor(progress) .. "/" .. quest.goal)
+		row.fill.Size = UDim2.fromScale(if done then 1 else progress / quest.goal, 1)
+		row.fill.BackgroundColor3 = if done or progress >= quest.goal then GREEN else BLUE
+		row.claim.Text = if done then "DONE" elseif progress >= quest.goal then "CLAIM" else prizeText(st, Config.QUEST_REWARD)
+		row.claim.TextSize = if not done and progress < quest.goal then 14 else 20
+		row.claim.BackgroundColor3 = if not done and progress >= quest.goal then GREEN else GREY
+	end
+	questFoot.Text = "Claim all three (" .. claimed .. "/3): lucky throw, at least " .. Config.Tiers[Config.QUEST_ALL_LUCKY].name
+	local waiting = Logic.claimable(st, day)
+	dailyButton.Text = if waiting > 0 then "DAILY\n" .. waiting .. " READY" else "DAILY"
+	dailyButton.BackgroundColor3 = if waiting > 0 then PINK else PANEL
+	if waiting > waitingBefore then
+		Juice.punch(dailyButton, 1.4)
+	end
+	waitingBefore = waiting
+end
+-- Tells the player when a throw or training finishes a quest.
+local function checkQuests(before: Logic.State, now: Logic.State)
+	if before.questDay == now.questDay then
+		for i, quest in Logic.quests(now.questDay) do
+			if before.quests[i] >= 0 and before.quests[i] < quest.goal and now.quests[i] >= quest.goal then
+				notice("QUEST DONE: " .. quest.text)
+				noticeLabel.TextColor3 = GREEN
+				Juice.punch(noticeLabel, 1.4)
+				Sfx.jingle({ 0, 7, 12 }, 0.08, 0.7)
+			end
+		end
+	end
+end
+
 local rebootButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 100), "REBOOT", PANEL, function()
 	rebootSure = 0
 	drawReboot()
@@ -468,6 +559,8 @@ soundButton.TextSize = 15
 local function goal(st: Logic.State): string
 	if st.throws == 0 then
 		return "Press THROW, then press again when the marker hits the middle!"
+	elseif #st.lucky > 0 then
+		return "LUCKY THROW" .. (if #st.lucky > 1 then " x" .. #st.lucky else "") .. " ready: your next pixel is at least " .. Config.Tiers[st.lucky[#st.lucky]].name .. "!"
 	elseif st.power < 20 then
 		return "Stand on the orange OVERCLOCK pad to gain Power and throw further"
 	elseif st.power >= Logic.rebootPower(st) then
@@ -526,7 +619,9 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Sfx.jingle({ 0, 7, 12 }, 0.08, 0.7)
 	end
 	drawReboot()
+	drawDaily(st)
 	if previous then
+		checkQuests(previous, st)
 		checkZones(previous, st)
 	end
 	if aimZone > Logic.zoneAt(Logic.distance(st.power, 1)) then

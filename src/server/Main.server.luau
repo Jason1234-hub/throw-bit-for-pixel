@@ -279,11 +279,13 @@ Remotes.Throw.OnServerEvent:Connect(function(player: Player, accuracy: unknown, 
 	local flight = Logic.flightTime(studs)
 	local species, tier = Logic.roll(function()
 		return rng:NextNumber()
-	end, zone, Config.Bits[st.bit].luck, if st.throws == 0 then Config.FIRST_THROW_TIER else 1)
+	end, zone, Config.Bits[st.bit].luck, math.max(1, table.remove(st.lucky) or 1, if st.throws == 0 then Config.FIRST_THROW_TIER else 1))
 	local reveal = Logic.revealTime(tier)
 	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
 	local isNew = Logic.add(st, species, tier)
 	st.throws += 1
+	Logic.newDay(st, Logic.dayOf(os.time()))
+	Logic.questThrow(st, acc >= Config.PERFECT, tier)
 	Remotes.ThrowFx:FireAllClients(player, {
 		plot = s.plot, bit = st.bit, studs = studs, sideways = rng:NextNumber(-10, 10), flight = flight,
 		species = species, tier = tier, isNew = isNew, perfect = acc >= Config.PERFECT, zone = zone,
@@ -312,6 +314,18 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown)
 	elseif kind == "home" then
 		if player.Character then
 			player.Character:PivotTo(Layout.spawnCFrame(s.plot))
+		end
+	elseif kind == "daily" or string.match(kind, "^quest[123]$") then
+		local day = Logic.dayOf(os.time())
+		Logic.newDay(s.state, day)
+		local cash, power
+		if kind == "daily" then
+			cash, power = Logic.claimDaily(s.state, day)
+		else
+			cash, power = Logic.claimQuest(s.state, tonumber(string.sub(kind, 6)) :: number)
+		end
+		if cash and power then
+			Remotes.Notice:FireClient(player, "+$" .. Logic.short(cash) .. "  +" .. Logic.short(power) .. " POWER", "buy")
 		end
 	elseif kind == "reboot" then
 		if os.clock() < s.busyUntil then
@@ -367,7 +381,9 @@ task.spawn(function() -- income and training, once a second
 		local dt = task.wait(1)
 		for player, s in sessions do
 			s.state.cash += income(s) * dt
+			Logic.newDay(s.state, Logic.dayOf(os.time()))
 			if distanceTo(player, Layout.trainPad(s.plot)) < 8 then
+				Logic.questTrain(s.state, dt)
 				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.bonus(s.state) * multiplier(s, Config.PASS_2X_POWER)
 			end
 			local stats = player:FindFirstChild("leaderstats")

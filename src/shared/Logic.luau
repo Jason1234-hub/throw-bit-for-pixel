@@ -14,6 +14,11 @@ export type State = {
 	throws: number,
 	lastSeen: number,
 	reboots: number,
+	dailyDay: number, -- the day (UTC, counted from 1970) of the last daily reward
+	streak: number,
+	questDay: number,
+	quests: { number }, -- progress of today's three; -1 = claimed
+	lucky: { number }, -- lucky throws waiting: the lowest tier of each, best one last
 	inv: { [string]: number }, -- "species:tier" -> how many you own
 	index: { [string]: boolean }, -- everything ever collected
 }
@@ -22,7 +27,8 @@ export type Entry = { key: string, species: number, tier: number, income: number
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
-		throws = 0, lastSeen = 0, reboots = 0, inv = {}, index = {},
+		throws = 0, lastSeen = 0, reboots = 0,
+		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, index = {},
 	}
 end
 
@@ -61,6 +67,21 @@ function Logic.sanitize(raw: any): State
 	st.throws = num("throws", 0, 1e15, true)
 	st.lastSeen = num("lastSeen", 0, 1e12, true)
 	st.reboots = num("reboots", 0, 1e4, true)
+	st.dailyDay = num("dailyDay", 0, 1e6, true)
+	st.streak = num("streak", 0, 1e6, true)
+	st.questDay = num("questDay", 0, 1e6, true)
+	for _, tier in (if type(raw.lucky) == "table" then raw.lucky else {}) :: any do
+		if type(tier) == "number" and Config.Tiers[tier] and #st.lucky < 50 then
+			table.insert(st.lucky, tier)
+		end
+	end
+	table.sort(st.lucky)
+	for i in st.quests do
+		local v = if type(raw.quests) == "table" then raw.quests[i] else nil
+		if type(v) == "number" and v == v then
+			st.quests[i] = math.clamp(v, -1, 1e6)
+		end
+	end
 	for key, count in (if type(raw.inv) == "table" then raw.inv else {}) :: any do
 		if type(key) == "string" and Logic.parseKey(key) and type(count) == "number" and (count :: number) >= 1 then
 			st.inv[key] = math.floor(count)
@@ -320,6 +341,116 @@ function Logic.buy(st: State, kind: string): boolean
 		st.slots += 1
 	end
 	return true
+end
+
+---------------------------------------------------------------- Daily reward and quests
+function Logic.dayOf(now: number): number
+	return now // 86400
+end
+
+function Logic.quests(day: number): { Config.Quest }
+	local out = {}
+	for i, group in Config.Quests do
+		out[i] = group[day // 2 ^ (i - 1) % #group + 1]
+	end
+	return out
+end
+
+-- Starts a new set of quests when the day changes.
+function Logic.newDay(st: State, day: number)
+	if day > st.questDay then
+		st.questDay = day
+		st.quests = { 0, 0, 0 }
+	end
+end
+
+local function advance(st: State, kind: string, amount: number)
+	for i, quest in Logic.quests(st.questDay) do
+		if quest.kind == kind and st.quests[i] >= 0 then
+			st.quests[i] = math.min(st.quests[i] + amount, quest.goal)
+		end
+	end
+end
+
+function Logic.questTrain(st: State, seconds: number)
+	advance(st, "train", seconds)
+end
+
+function Logic.questThrow(st: State, perfect: boolean, tier: number)
+	advance(st, "throw", 1)
+	if perfect then
+		advance(st, "perfect", 1)
+		advance(st, "row", 1)
+	else
+		for i, quest in Logic.quests(st.questDay) do -- a miss breaks an unfinished row
+			if quest.kind == "row" and st.quests[i] >= 0 and st.quests[i] < quest.goal then
+				st.quests[i] = 0
+			end
+		end
+	end
+	for lowest = 3, tier do
+		advance(st, "tier" .. lowest, 1)
+	end
+end
+
+-- What a reward is worth to this player right now.
+function Logic.rewardWorth(st: State, reward: Config.Reward): (number, number)
+	local cash = math.max(25 * reward.cash, math.floor(Logic.income(st) * reward.cash * 60))
+	return cash, math.floor(Config.Trainers[st.trainer].gain * Logic.bonus(st) * reward.power * 60)
+end
+
+local function addLucky(st: State, tier: number)
+	if tier > 0 then
+		table.insert(st.lucky, tier)
+		table.sort(st.lucky)
+	end
+end
+
+local function give(st: State, reward: Config.Reward): (number, number)
+	local cash, power = Logic.rewardWorth(st, reward)
+	st.cash += cash
+	st.power += power
+	addLucky(st, reward.lucky)
+	return cash, power
+end
+
+-- The place in Config.Daily of the reward for this day (claimed already or not).
+function Logic.dailyStep(st: State, day: number): number
+	local streak = if day <= st.dailyDay then st.streak elseif day == st.dailyDay + 1 then st.streak + 1 else 1
+	return math.max(streak - 1, 0) % #Config.Daily + 1
+end
+
+function Logic.claimDaily(st: State, day: number): (number?, number?)
+	if day <= st.dailyDay then
+		return nil, nil
+	end
+	local reward = Config.Daily[Logic.dailyStep(st, day)]
+	st.streak = if day == st.dailyDay + 1 then st.streak + 1 else 1
+	st.dailyDay = day
+	return give(st, reward)
+end
+
+function Logic.claimQuest(st: State, i: number): (number?, number?)
+	local quest = Logic.quests(st.questDay)[i]
+	if not quest or st.quests[i] < quest.goal then
+		return nil, nil
+	end
+	st.quests[i] = -1
+	if st.quests[1] < 0 and st.quests[2] < 0 and st.quests[3] < 0 then
+		addLucky(st, Config.QUEST_ALL_LUCKY)
+	end
+	return give(st, Config.QUEST_REWARD)
+end
+
+-- How many rewards are waiting to be claimed.
+function Logic.claimable(st: State, day: number): number
+	local count = if day > st.dailyDay then 1 else 0
+	for i, quest in Logic.quests(st.questDay) do
+		if st.quests[i] >= quest.goal then
+			count += 1
+		end
+	end
+	return count
 end
 
 function Logic.offlineCash(st: State, now: number): number
