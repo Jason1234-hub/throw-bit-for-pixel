@@ -12,6 +12,7 @@ local Layout = require(Shared.Layout)
 local Logic = require(Shared.Logic)
 local PixelModel = require(Shared.PixelModel)
 local Sprites = require(Shared.Sprites)
+local Analytics = require(script.Parent.Analytics)
 local Saves = require(script.Parent.Saves)
 local World = require(script.Parent.World)
 local Remotes = ReplicatedStorage.Remotes
@@ -95,6 +96,15 @@ end
 
 local function send(player: Player, s: Session)
 	Remotes.State:FireClient(player, s.state, income(s), s.plot, ownsAuto(s), s.auto)
+end
+
+-- Moves the tutorial on and counts the steps that were just finished.
+local function checkTutorial(player: Player, s: Session, threw: boolean)
+	local before = s.state.tutorial
+	Logic.tutorial(s.state, threw)
+	for step = before + 1, s.state.tutorial do
+		Analytics.tutorial(player, step)
+	end
 end
 
 -- Rebuilds only the pen slots whose pixel changed.
@@ -256,7 +266,11 @@ local function join(player: Player)
 		Remotes.Notice:FireClient(player, "Your pixels earned $" .. Logic.short(offline) .. " while you were away!")
 	end
 	if store and not loaded then
+		s.state.tutorial = #Config.Tutorial -- probably not a new player
 		Remotes.Notice:FireClient(player, "Could not load your save. Progress this session will not be saved.")
+	end
+	if s.state.tutorial == 0 then
+		Analytics.tutorial(player, 0)
 	end
 	send(player, s)
 end
@@ -292,8 +306,12 @@ local function throwBit(player: Player, s: Session, accuracy: number, aim: unkno
 	end, zone, Config.Bits[st.bit].luck, math.max(1, table.remove(st.lucky) or 1, if st.throws == 0 then Config.FIRST_THROW_TIER else 1))
 	local reveal = Logic.revealTime(tier)
 	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
+	if Logic.zonesFound(st)[zone] == 0 then
+		Analytics.zone(player, zone)
+	end
 	local isNew = Logic.add(st, species, tier)
 	st.throws += 1
+	checkTutorial(player, s, true)
 	Logic.newDay(st, Logic.dayOf(os.time()))
 	Logic.questThrow(st, acc >= Config.PERFECT, tier)
 	Remotes.ThrowFx:FireAllClients(player, {
@@ -373,6 +391,7 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 			cash, power = Logic.claimQuest(s.state, tonumber(string.sub(kind, 6)) :: number)
 		end
 		if cash and power then
+			Analytics.event(player, "Reward", 1, if kind == "daily" then "Day " .. Logic.dailyStep(s.state, day) else "Quest")
 			Remotes.Notice:FireClient(player, "+$" .. Logic.short(cash) .. "  +" .. Logic.short(power) .. " POWER", "buy")
 		end
 	elseif kind == "reboot" then
@@ -381,6 +400,7 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 		elseif not Logic.reboot(s.state) then
 			Remotes.Notice:FireClient(player, "You need " .. Logic.short(Logic.rebootPower(s.state)) .. " Power to reboot!", "error")
 		else
+			Analytics.event(player, "Reboot", s.state.reboots, "Reboot " .. s.state.reboots)
 			drawPen(s)
 			holdBit(player)
 			if player.Character then
@@ -399,6 +419,11 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 		if not Logic.buy(s.state, kind) then
 			Remotes.Notice:FireClient(player, "Not enough cash!", "error")
 		else
+			local bought = if kind == "bit"
+				then Config.Bits[s.state.bit].name
+				elseif kind == "trainer" then Config.Trainers[s.state.trainer].name
+				else "Rack " .. s.state.slots
+			Analytics.event(player, "Upgrade", 1, bought)
 			Remotes.Notice:FireClient(player, "UPGRADED!", "buy")
 			if kind == "slots" then
 				drawPen(s)
@@ -407,6 +432,7 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 			end
 		end
 	end
+	checkTutorial(player, s, false)
 	send(player, s)
 end)
 
@@ -434,6 +460,7 @@ task.spawn(function() -- income and training, once a second
 				Logic.questTrain(s.state, dt)
 				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.bonus(s.state) * multiplier(s, Config.PASS_2X_POWER)
 			end
+			checkTutorial(player, s, false)
 			local stats = player:FindFirstChild("leaderstats")
 			if stats then
 				(stats:FindFirstChild("Cash") :: StringValue).Value = Logic.short(math.floor(s.state.cash));

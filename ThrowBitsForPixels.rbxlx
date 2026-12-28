@@ -166,6 +166,10 @@ Config.WINDUP_SECONDS = 0.8 -- the throwing animation before the Bit leaves the 
 Config.SPECIES_CHANCE = { 34, 26, 18, 12, 7, 3 }
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 
+-- The tutorial, in order. Logic.tutorial says when each is done; these names show in the analytics.
+Config.Tutorial = { "First throw", "Overclocked", "Bought Desk Fan", "Overclocked again", "Second throw" }
+Config.TUTORIAL_POWER = { 15, 30 } -- Power that finishes the two Overclock steps; 30 is enough for the second zone
+
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
 Config.PASS_2X_CASH = 0
 Config.PASS_2X_POWER = 0
@@ -554,6 +558,7 @@ export type State = {
 	throws: number,
 	lastSeen: number,
 	reboots: number,
+	tutorial: number, -- steps done
 	dailyDay: number, -- the day (UTC, counted from 1970) of the last daily reward
 	streak: number,
 	questDay: number,
@@ -567,7 +572,7 @@ export type Entry = { key: string, species: number, tier: number, income: number
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
-		throws = 0, lastSeen = 0, reboots = 0,
+		throws = 0, lastSeen = 0, reboots = 0, tutorial = 0,
 		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, index = {},
 	}
 end
@@ -607,6 +612,10 @@ function Logic.sanitize(raw: any): State
 	st.throws = num("throws", 0, 1e15, true)
 	st.lastSeen = num("lastSeen", 0, 1e12, true)
 	st.reboots = num("reboots", 0, 1e4, true)
+	st.tutorial = num("tutorial", 0, #Config.Tutorial, true)
+	if type(raw.tutorial) ~= "number" and st.throws > 0 then
+		st.tutorial = #Config.Tutorial -- played before there was a tutorial
+	end
 	st.dailyDay = num("dailyDay", 0, 1e6, true)
 	st.streak = num("streak", 0, 1e6, true)
 	st.questDay = num("questDay", 0, 1e6, true)
@@ -881,6 +890,21 @@ function Logic.buy(st: State, kind: string): boolean
 		st.slots += 1
 	end
 	return true
+end
+
+---------------------------------------------------------------- Tutorial
+-- Moves past every step that is done. threw = the player has just thrown.
+function Logic.tutorial(st: State, threw: boolean)
+	local done = {
+		st.throws > 0,
+		st.power >= Config.TUTORIAL_POWER[1],
+		st.trainer > 1,
+		st.power >= Config.TUTORIAL_POWER[2],
+		threw,
+	}
+	while done[st.tutorial + 1] do
+		st.tutorial += 1
+	end
 end
 
 ---------------------------------------------------------------- Daily reward and quests
@@ -1525,6 +1549,7 @@ local Layout = require(Shared.Layout)
 local Logic = require(Shared.Logic)
 local PixelModel = require(Shared.PixelModel)
 local Sprites = require(Shared.Sprites)
+local Analytics = require(script.Parent.Analytics)
 local Saves = require(script.Parent.Saves)
 local World = require(script.Parent.World)
 local Remotes = ReplicatedStorage.Remotes
@@ -1608,6 +1633,15 @@ end
 
 local function send(player: Player, s: Session)
 	Remotes.State:FireClient(player, s.state, income(s), s.plot, ownsAuto(s), s.auto)
+end
+
+-- Moves the tutorial on and counts the steps that were just finished.
+local function checkTutorial(player: Player, s: Session, threw: boolean)
+	local before = s.state.tutorial
+	Logic.tutorial(s.state, threw)
+	for step = before + 1, s.state.tutorial do
+		Analytics.tutorial(player, step)
+	end
 end
 
 -- Rebuilds only the pen slots whose pixel changed.
@@ -1769,7 +1803,11 @@ local function join(player: Player)
 		Remotes.Notice:FireClient(player, "Your pixels earned $" .. Logic.short(offline) .. " while you were away!")
 	end
 	if store and not loaded then
+		s.state.tutorial = #Config.Tutorial -- probably not a new player
 		Remotes.Notice:FireClient(player, "Could not load your save. Progress this session will not be saved.")
+	end
+	if s.state.tutorial == 0 then
+		Analytics.tutorial(player, 0)
 	end
 	send(player, s)
 end
@@ -1805,8 +1843,12 @@ local function throwBit(player: Player, s: Session, accuracy: number, aim: unkno
 	end, zone, Config.Bits[st.bit].luck, math.max(1, table.remove(st.lucky) or 1, if st.throws == 0 then Config.FIRST_THROW_TIER else 1))
 	local reveal = Logic.revealTime(tier)
 	s.busyUntil = os.clock() + Config.WINDUP_SECONDS + flight + reveal - 0.3 -- small allowance for lag
+	if Logic.zonesFound(st)[zone] == 0 then
+		Analytics.zone(player, zone)
+	end
 	local isNew = Logic.add(st, species, tier)
 	st.throws += 1
+	checkTutorial(player, s, true)
 	Logic.newDay(st, Logic.dayOf(os.time()))
 	Logic.questThrow(st, acc >= Config.PERFECT, tier)
 	Remotes.ThrowFx:FireAllClients(player, {
@@ -1886,6 +1928,7 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 			cash, power = Logic.claimQuest(s.state, tonumber(string.sub(kind, 6)) :: number)
 		end
 		if cash and power then
+			Analytics.event(player, "Reward", 1, if kind == "daily" then "Day " .. Logic.dailyStep(s.state, day) else "Quest")
 			Remotes.Notice:FireClient(player, "+$" .. Logic.short(cash) .. "  +" .. Logic.short(power) .. " POWER", "buy")
 		end
 	elseif kind == "reboot" then
@@ -1894,6 +1937,7 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 		elseif not Logic.reboot(s.state) then
 			Remotes.Notice:FireClient(player, "You need " .. Logic.short(Logic.rebootPower(s.state)) .. " Power to reboot!", "error")
 		else
+			Analytics.event(player, "Reboot", s.state.reboots, "Reboot " .. s.state.reboots)
 			drawPen(s)
 			holdBit(player)
 			if player.Character then
@@ -1912,6 +1956,11 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 		if not Logic.buy(s.state, kind) then
 			Remotes.Notice:FireClient(player, "Not enough cash!", "error")
 		else
+			local bought = if kind == "bit"
+				then Config.Bits[s.state.bit].name
+				elseif kind == "trainer" then Config.Trainers[s.state.trainer].name
+				else "Rack " .. s.state.slots
+			Analytics.event(player, "Upgrade", 1, bought)
 			Remotes.Notice:FireClient(player, "UPGRADED!", "buy")
 			if kind == "slots" then
 				drawPen(s)
@@ -1920,6 +1969,7 @@ Remotes.Action.OnServerEvent:Connect(function(player: Player, kind: unknown, val
 			end
 		end
 	end
+	checkTutorial(player, s, false)
 	send(player, s)
 end)
 
@@ -1947,6 +1997,7 @@ task.spawn(function() -- income and training, once a second
 				Logic.questTrain(s.state, dt)
 				s.state.power += Config.Trainers[s.state.trainer].gain * dt * Logic.bonus(s.state) * multiplier(s, Config.PASS_2X_POWER)
 			end
+			checkTutorial(player, s, false)
 			local stats = player:FindFirstChild("leaderstats")
 			if stats then
 				(stats:FindFirstChild("Cash") :: StringValue).Value = Logic.short(math.floor(s.state.cash));
@@ -3095,6 +3146,55 @@ return Saves
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="36">
+        <Properties>
+          <string name="Name">Analytics</string>
+          <string name="Source"><![CDATA[--!strict
+-- Tells the Creator Dashboard how far players get. Roblox only accepts events from a published
+-- game, so nothing arrives while testing in Studio.
+-- Limit: 120 + 20 per player requests a minute for the whole game. Only log things that happen now and then.
+local AnalyticsService = game:GetService("AnalyticsService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local Analytics = {}
+
+local warned = false
+-- Counting must never be able to break the game.
+local function try(send: () -> ())
+	local ok, problem = pcall(send)
+	if not ok and not warned then
+		warned = true
+		warn("Analytics:", problem)
+	end
+end
+
+-- Onboarding funnel. 0 = joined, then the steps of Config.Tutorial.
+function Analytics.tutorial(player: Player, step: number)
+	try(function()
+		AnalyticsService:LogOnboardingFunnelStepEvent(player, step + 1, if step == 0 then "Joined" else Config.Tutorial[step])
+	end)
+end
+
+-- "Zones" funnel: the first pixel ever found in each zone.
+function Analytics.zone(player: Player, zone: number)
+	try(function()
+		AnalyticsService:LogFunnelStepEvent(player, "Zones", player.UserId .. "-zones", zone, Config.Zones[zone].name)
+	end)
+end
+
+-- Custom events. The detail becomes a custom field, so the dashboard can split the chart by it.
+function Analytics.event(player: Player, name: string, value: number, detail: string)
+	try(function()
+		AnalyticsService:LogCustomEvent(player, name, value, { [Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = detail })
+	end)
+end
+
+return Analytics
+]]></string>
+        </Properties>
+      </Item>
       <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">World</string>
@@ -3643,6 +3743,233 @@ return Critters
 ]]></string>
           </Properties>
         </Item>
+        <Item class="ModuleScript" referent="35">
+          <Properties>
+            <string name="Name">Tutorial</string>
+            <string name="Source"><![CDATA[--!strict
+-- The first minutes: one instruction at a time, with an arrow on the thing to use next.
+-- The server decides when a step is done (Logic.tutorial); this only shows it.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Layout = require(Shared:WaitForChild("Layout"))
+local Logic = require(Shared:WaitForChild("Logic"))
+
+local Tutorial = {}
+
+export type View = { st: Logic.State?, plot: number, revealing: boolean, aiming: boolean, shopOpen: boolean }
+export type Targets = { throw: GuiObject, meter: GuiObject, shop: GuiObject, home: GuiObject, buy: GuiObject }
+
+local YELLOW = Color3.fromRGB(255, 210, 60)
+local DARK = Color3.fromRGB(28, 28, 46)
+-- Pixels per row of the arrow, which points down.
+local ARROW = { 3, 3, 3, 7, 5, 3, 1 }
+local ON_PAD = 8 -- studs; the same as the server's training check
+local TRAIL = 9
+
+local function part(size: Vector3, parent: Instance): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = YELLOW
+	p.Size = size
+	p.Parent = parent
+	return p
+end
+
+local function flatArrow(): Frame
+	local holder = Instance.new("Frame")
+	holder.Name = "TutorialArrow"
+	holder.Size = UDim2.fromOffset(49, 49)
+	holder.BackgroundTransparency = 1
+	holder.ZIndex = 20
+	for layer = 0, 1 do -- a dark edge first, so it shows on any background
+		for i, width in ARROW do
+			local edge = if layer == 0 then 3 else 0
+			local f = Instance.new("Frame")
+			f.BorderSizePixel = 0
+			f.BackgroundColor3 = if layer == 0 then Color3.new(0, 0, 0) else YELLOW
+			f.Size = UDim2.fromOffset(width * 7 + edge * 2, 7 + edge * 2)
+			f.Position = UDim2.fromOffset((7 - width) / 2 * 7 - edge, (i - 1) * 7 - edge)
+			f.ZIndex = 20 + layer
+			f.Parent = holder
+		end
+	end
+	return holder
+end
+
+local function flatDistance(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+function Tutorial.start(gui: ScreenGui, targets: Targets, look: () -> View)
+	local box = Instance.new("Frame")
+	box.Name = "Tutorial"
+	box.Size = UDim2.fromOffset(600, 66)
+	box.AnchorPoint = Vector2.new(0.5, 0)
+	box.Position = UDim2.new(0.5, 0, 0, 76)
+	box.BackgroundColor3 = DARK
+	box.BorderSizePixel = 0
+	box.Visible = false
+	box.Parent = gui
+	-- The interface shrinks on small screens; this text has to stay readable there.
+	local bigger = Instance.new("UIScale")
+	bigger.Parent = box
+	local screenScale = gui:FindFirstChildOfClass("UIScale")
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = YELLOW
+	stroke.Parent = box
+	local function text(size: UDim2, at: UDim2, textSize: number, color: Color3): TextLabel
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Font = Enum.Font.Arcade
+		t.Size = size
+		t.Position = at
+		t.TextSize = textSize
+		t.TextColor3 = color
+		t.TextWrapped = true
+		t.TextStrokeTransparency = 0.3
+		t.Parent = box
+		return t
+	end
+	local count = text(UDim2.new(0, 76, 1, 0), UDim2.new(), 24, YELLOW)
+	local words = text(UDim2.new(1, -92, 1, 0), UDim2.fromOffset(80, 0), 21, Color3.new(1, 1, 1))
+
+	local arrow = flatArrow()
+	-- side: where the arrow sits, seen from the thing it points at
+	local function point(at: GuiObject?, side: string?)
+		arrow.Parent = at
+		if at then
+			local bob = 8 + math.abs(math.sin(os.clock() * 5)) * 12
+			if side == "right" then
+				arrow.Rotation = 90
+				arrow.AnchorPoint = Vector2.new(0, 0.5)
+				arrow.Position = UDim2.new(1, bob, 0.5, 0)
+			elseif side == "left" then
+				arrow.Rotation = -90
+				arrow.AnchorPoint = Vector2.new(1, 0.5)
+				arrow.Position = UDim2.new(0, -bob, 0.5, 0)
+			else
+				arrow.Rotation = 0
+				arrow.AnchorPoint = Vector2.new(0.5, 1)
+				arrow.Position = UDim2.new(0.5, 0, 0, -bob)
+			end
+		end
+	end
+
+	-- In the world: a big arrow over the pad, and pixels running from the player to it.
+	local guide = Instance.new("Folder")
+	guide.Name = "TutorialGuide"
+	local sign = Instance.new("Model")
+	for i, width in ARROW do
+		part(Vector3.new(width, 1, 1), sign).CFrame = CFrame.new(0, 4 - i, 0)
+	end
+	sign.WorldPivot = CFrame.new()
+	sign.Parent = guide
+	local trail: { Part } = {}
+	for i = 1, TRAIL do
+		trail[i] = part(Vector3.new(0.9, 0.2, 0.9), guide)
+	end
+	local function lead(from: Vector3?, pad: Vector3?)
+		guide.Parent = if from and pad then workspace else nil
+		if from and pad then
+			local now = os.clock()
+			sign:PivotTo(CFrame.new(pad + Vector3.new(0, 16 + math.sin(now * 4), 0)) * CFrame.Angles(0, now * 2, 0))
+			local a, b = Vector3.new(from.X, pad.Y, from.Z), pad
+			for i, p in trail do
+				p.CFrame = CFrame.lookAlong(a:Lerp(b, (i - 1 + now * 2 % 1) / TRAIL), b - a)
+			end
+		end
+	end
+
+	local shown = -1
+	local connection: RBXScriptConnection
+	connection = RunService.RenderStepped:Connect(function()
+		local view = look()
+		local st = view.st
+		if not st then
+			return
+		end
+		if st.tutorial >= #Config.Tutorial then
+			connection:Disconnect()
+			box:Destroy()
+			arrow:Destroy()
+			guide:Destroy()
+			return
+		end
+		local character = Players.LocalPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local at = if root and root:IsA("BasePart") then root.Position else nil
+		box.Visible = not view.revealing
+		bigger.Scale = if screenScale then math.clamp(0.75 / screenScale.Scale, 1, 1.45) else 1
+		if view.revealing or not at then
+			point(nil)
+			lead(nil)
+			return
+		end
+		local step = st.tutorial + 1
+		if step ~= shown then
+			shown = step
+			count.Text = step .. "/" .. #Config.Tutorial
+		end
+		local say = ""
+		if step == 1 or step == 5 then
+			lead(nil)
+			if flatDistance(at, Layout.throwOrigin(view.plot)) > 45 then
+				say = "Press HOME to go back to your rack"
+				point(targets.home, "right")
+			elseif view.aiming then
+				say = "Press again when the marker is in the GREEN middle!"
+				point(targets.meter)
+			else
+				say = if step == 1 then "Press THROW to throw your first Bit" else "Throw again! Your Bit flies much further now"
+				point(targets.throw)
+			end
+		elseif step == 3 then
+			lead(nil)
+			local cost = Config.Trainers[2].cost
+			if st.cash < cost then
+				say = "Your pixels earn cash! Desk Fan: $" .. Logic.short(math.floor(st.cash)) .. " / $" .. cost
+				point(nil)
+			elseif view.shopOpen then
+				say = "Buy the Desk Fan to gain Power 4 times as fast"
+				point(targets.buy, "left")
+			else
+				say = "Your pixels earned cash! Open the SHOP"
+				point(targets.shop, "right")
+			end
+		else
+			point(nil)
+			local pad = Layout.trainPad(view.plot) + Vector3.new(0, Tutorial.FLOOR, 0)
+			local need = if step == 2 then Config.TUTORIAL_POWER[1] else Config.TUTORIAL_POWER[2]
+			if flatDistance(at, pad) < ON_PAD then
+				say = "Stay on the pad! POWER " .. math.floor(st.power) .. " / " .. need
+				lead(nil)
+			else
+				say = if step == 2
+					then "Your pixel now earns cash. Follow the yellow pixels to the OVERCLOCK pad!"
+					else "Back to the OVERCLOCK pad: Power makes you throw further"
+				lead(at, pad)
+			end
+		end
+		words.Text = say
+	end)
+end
+
+Tutorial.FLOOR = 0.7 -- height of the trail above the ground
+
+return Tutorial
+]]></string>
+          </Properties>
+        </Item>
         <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">BitFlight</string>
@@ -3976,6 +4303,7 @@ local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
 local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Detail = require(script.Parent:WaitForChild("Detail"))
+local Tutorial = require(script.Parent:WaitForChild("Tutorial"))
 local Critters = require(script.Parent:WaitForChild("Critters"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ThrowRemote = Remotes:WaitForChild("Throw") :: RemoteEvent
@@ -4392,7 +4720,7 @@ function playReboot()
 	screen:Destroy()
 end
 
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
+local shopButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
 	toggle(shop)
 end)
 button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -92), "INDEX", PINK, function()
@@ -4403,7 +4731,7 @@ local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 
 	ActionRemote:FireServer("sell")
 end)
 sellButton.TextSize = 17
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
+local homeButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
@@ -4557,6 +4885,21 @@ local function checkZones(before: Logic.State, now: Logic.State)
 	end
 end
 
+local function learning(st: Logic.State): boolean
+	return st.tutorial < #Config.Tutorial
+end
+local function endTutorial()
+	notice("YOU ARE READY! Claim your first DAILY reward")
+	noticeLabel.TextColor3 = GREEN
+	Juice.punch(noticeLabel, 1.6)
+	Juice.punch(dailyButton, 1.5)
+	Sfx.play("victory")
+	local character = player.Character
+	if character then
+		Juice.burst(character:GetPivot().Position, { YELLOW, PINK, BLUE, GREEN }, 40, 38, 0.9, true)
+	end
+end
+
 local function applyState(st: Logic.State, income: number, plot: number)
 	local previous = state
 	local gained = if state then st.power - state.power else 0
@@ -4579,6 +4922,16 @@ local function applyState(st: Logic.State, income: number, plot: number)
 	if previous then
 		checkQuests(previous, st)
 		checkZones(previous, st)
+		if learning(previous) then
+			if not learning(st) then
+				endTutorial()
+			elseif st.tutorial > previous.tutorial then
+				Sfx.jingle({ 0, 5, 9 }, 0.07, 0.6)
+				if previous.tutorial == 2 and shop.Visible then -- bought; the next step is outside
+					toggle(shop)
+				end
+			end
+		end
 	end
 	if aimZone > Logic.zoneAt(Logic.distance(st.power, 1)) then
 		setAim(0) -- out of reach again after a Reboot
@@ -4590,7 +4943,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.burst(at, { YELLOW, Color3.fromRGB(255, 90, 60) }, 5, 20, 0.5, true)
 		Sfx.play("ping", -12, 0.35)
 	end
-	goalLabel.Text = goal(st)
+	goalLabel.Text = if learning(st) then "" else goal(st) -- the tutorial has its own box there
 	local value, count = Logic.sellValue(st)
 	sellButton.Text = if count > 0 then "SELL " .. count .. "\n$" .. Logic.short(value) else "SELL"
 
@@ -5146,6 +5499,11 @@ RunService:BindToRenderStep("ThrowCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 end)
 
+Tutorial.start(gui, {
+	throw = throwButton, meter = meter, shop = shopButton, home = homeButton, buy = rows.trainer.buy,
+}, function(): Tutorial.View
+	return { st = state, plot = myPlot, revealing = revealing, aiming = aiming, shopOpen = shop.Visible }
+end)
 Sfx.start()
 Ambience.start()
 ActionRemote:FireServer("ready")

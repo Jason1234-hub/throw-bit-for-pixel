@@ -13,6 +13,8 @@ Open `ThrowBitsForPixels.rbxlx` in Roblox Studio and press Play.
 - **Reboot:** the Power needed and the bonus are the `REBOOT_` numbers in `Config.luau`.
 - **Index rewards:** finding every creature of a zone, at any bit depth, gives `INDEX_BONUS` (`Config.luau`). THROW HERE in the index aims at a zone players have outgrown.
 - **Daily reward and quests:** `Daily`, `Quests` and `QUEST_REWARD` in `Config.luau`. Days change at midnight UTC.
+- **Tutorial:** the steps are `Tutorial` in `Config.luau`, when each is done is `Logic.tutorial`, and the words and arrows are in `src/client/Tutorial.luau`. Saves from before the tutorial skip it.
+- **Analytics:** `src/server/Analytics.luau`. On the Creator Dashboard, look for the onboarding funnel (tutorial steps), the "Zones" funnel, and the custom events Upgrade, Reward and Reboot. Nothing is recorded while testing in Studio.
 - **Game passes:** create them on the Creator Dashboard and paste their ids into `Config.luau`. They stay hidden while the id is 0. Auto throw is `PASS_AUTO_THROW`; the server throws for owners only.
 - **Rebuild after editing files:** `rojo build -o ThrowBitsForPixels.rbxlx`
 - **Tests:** `luau tests/logic.luau` (rules), `luau tests/art.luau` (drawings), `luau tests/saves.luau` (saving) and `luau tests/pacing.luau` (how long each zone takes).

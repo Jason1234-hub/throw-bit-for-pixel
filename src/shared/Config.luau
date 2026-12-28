@@ -22,6 +22,10 @@ Config.WINDUP_SECONDS = 0.8 -- the throwing animation before the Bit leaves the 
 Config.SPECIES_CHANCE = { 34, 26, 18, 12, 7, 3 }
 Config.FIRST_THROW_TIER = 4 -- the first ever throw is at least this tier
 
+-- The tutorial, in order. Logic.tutorial says when each is done; these names show in the analytics.
+Config.Tutorial = { "First throw", "Overclocked", "Bought Desk Fan", "Overclocked again", "Second throw" }
+Config.TUTORIAL_POWER = { 15, 30 } -- Power that finishes the two Overclock steps; 30 is enough for the second zone
+
 -- Create the passes on the Creator Dashboard and paste their ids. 0 = hidden.
 Config.PASS_2X_CASH = 0
 Config.PASS_2X_POWER = 0

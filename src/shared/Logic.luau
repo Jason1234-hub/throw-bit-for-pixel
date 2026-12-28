@@ -14,6 +14,7 @@ export type State = {
 	throws: number,
 	lastSeen: number,
 	reboots: number,
+	tutorial: number, -- steps done
 	dailyDay: number, -- the day (UTC, counted from 1970) of the last daily reward
 	streak: number,
 	questDay: number,
@@ -27,7 +28,7 @@ export type Entry = { key: string, species: number, tier: number, income: number
 function Logic.newState(): State
 	return {
 		cash = 0, power = Config.START_POWER, bit = 1, trainer = 1, slots = Config.START_SLOTS,
-		throws = 0, lastSeen = 0, reboots = 0,
+		throws = 0, lastSeen = 0, reboots = 0, tutorial = 0,
 		dailyDay = 0, streak = 0, questDay = 0, quests = { 0, 0, 0 }, lucky = {}, inv = {}, index = {},
 	}
 end
@@ -67,6 +68,10 @@ function Logic.sanitize(raw: any): State
 	st.throws = num("throws", 0, 1e15, true)
 	st.lastSeen = num("lastSeen", 0, 1e12, true)
 	st.reboots = num("reboots", 0, 1e4, true)
+	st.tutorial = num("tutorial", 0, #Config.Tutorial, true)
+	if type(raw.tutorial) ~= "number" and st.throws > 0 then
+		st.tutorial = #Config.Tutorial -- played before there was a tutorial
+	end
 	st.dailyDay = num("dailyDay", 0, 1e6, true)
 	st.streak = num("streak", 0, 1e6, true)
 	st.questDay = num("questDay", 0, 1e6, true)
@@ -341,6 +346,21 @@ function Logic.buy(st: State, kind: string): boolean
 		st.slots += 1
 	end
 	return true
+end
+
+---------------------------------------------------------------- Tutorial
+-- Moves past every step that is done. threw = the player has just thrown.
+function Logic.tutorial(st: State, threw: boolean)
+	local done = {
+		st.throws > 0,
+		st.power >= Config.TUTORIAL_POWER[1],
+		st.trainer > 1,
+		st.power >= Config.TUTORIAL_POWER[2],
+		threw,
+	}
+	while done[st.tutorial + 1] do
+		st.tutorial += 1
+	end
 end
 
 ---------------------------------------------------------------- Daily reward and quests

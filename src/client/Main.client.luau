@@ -21,6 +21,7 @@ local ThrowAnim = require(script.Parent:WaitForChild("ThrowAnim"))
 local BitFlight = require(script.Parent:WaitForChild("BitFlight"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Detail = require(script.Parent:WaitForChild("Detail"))
+local Tutorial = require(script.Parent:WaitForChild("Tutorial"))
 local Critters = require(script.Parent:WaitForChild("Critters"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ThrowRemote = Remotes:WaitForChild("Throw") :: RemoteEvent
@@ -437,7 +438,7 @@ function playReboot()
 	screen:Destroy()
 end
 
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
+local shopButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -156), "SHOP", BLUE, function()
 	toggle(shop)
 end)
 button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, -92), "INDEX", PINK, function()
@@ -448,7 +449,7 @@ local sellButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 
 	ActionRemote:FireServer("sell")
 end)
 sellButton.TextSize = 17
-button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
+local homeButton = button(gui, UDim2.fromOffset(120, 54), UDim2.new(0, 14, 0.5, 36), "HOME", PANEL, function()
 	ActionRemote:FireServer("home")
 	Sfx.play("sweep")
 end)
@@ -602,6 +603,21 @@ local function checkZones(before: Logic.State, now: Logic.State)
 	end
 end
 
+local function learning(st: Logic.State): boolean
+	return st.tutorial < #Config.Tutorial
+end
+local function endTutorial()
+	notice("YOU ARE READY! Claim your first DAILY reward")
+	noticeLabel.TextColor3 = GREEN
+	Juice.punch(noticeLabel, 1.6)
+	Juice.punch(dailyButton, 1.5)
+	Sfx.play("victory")
+	local character = player.Character
+	if character then
+		Juice.burst(character:GetPivot().Position, { YELLOW, PINK, BLUE, GREEN }, 40, 38, 0.9, true)
+	end
+end
+
 local function applyState(st: Logic.State, income: number, plot: number)
 	local previous = state
 	local gained = if state then st.power - state.power else 0
@@ -624,6 +640,16 @@ local function applyState(st: Logic.State, income: number, plot: number)
 	if previous then
 		checkQuests(previous, st)
 		checkZones(previous, st)
+		if learning(previous) then
+			if not learning(st) then
+				endTutorial()
+			elseif st.tutorial > previous.tutorial then
+				Sfx.jingle({ 0, 5, 9 }, 0.07, 0.6)
+				if previous.tutorial == 2 and shop.Visible then -- bought; the next step is outside
+					toggle(shop)
+				end
+			end
+		end
 	end
 	if aimZone > Logic.zoneAt(Logic.distance(st.power, 1)) then
 		setAim(0) -- out of reach again after a Reboot
@@ -635,7 +661,7 @@ local function applyState(st: Logic.State, income: number, plot: number)
 		Juice.burst(at, { YELLOW, Color3.fromRGB(255, 90, 60) }, 5, 20, 0.5, true)
 		Sfx.play("ping", -12, 0.35)
 	end
-	goalLabel.Text = goal(st)
+	goalLabel.Text = if learning(st) then "" else goal(st) -- the tutorial has its own box there
 	local value, count = Logic.sellValue(st)
 	sellButton.Text = if count > 0 then "SELL " .. count .. "\n$" .. Logic.short(value) else "SELL"
 
@@ -1191,6 +1217,11 @@ RunService:BindToRenderStep("ThrowCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 end)
 
+Tutorial.start(gui, {
+	throw = throwButton, meter = meter, shop = shopButton, home = homeButton, buy = rows.trainer.buy,
+}, function(): Tutorial.View
+	return { st = state, plot = myPlot, revealing = revealing, aiming = aiming, shopOpen = shop.Visible }
+end)
 Sfx.start()
 Ambience.start()
 ActionRemote:FireServer("ready")

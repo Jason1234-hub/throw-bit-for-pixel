@@ -61,6 +61,18 @@ rb.power = need; assert(Logic.reboot(rb) and rb.reboots == 1)
 assert(rb.cash == 0 and rb.power == 10 and rb.bit == 1 and rb.trainer == 1 and rb.slots == 9 and rb.throws == 5)
 assert(rb.inv["1:7"] == 1 and rb.index["1:7"] and Logic.income(rb) == earned * 1.5 and Logic.rebootPower(rb) > need)
 assert(Logic.sanitize(rb).reboots == 1 and Logic.sanitize({ cash = 3 }).reboots == 0)
+-- tutorial: in order, one save at a time, never again after a Reboot, and not for old saves
+local tt = Logic.newState(); Logic.tutorial(tt, false); assert(tt.tutorial == 0)
+tt.power = 500; Logic.tutorial(tt, false); assert(tt.tutorial == 0, "steps can not be skipped"); tt.power = 10
+tt.throws = 1; Logic.tutorial(tt, true); assert(tt.tutorial == 1)
+tt.power = 14; Logic.tutorial(tt, false); assert(tt.tutorial == 1); tt.power = 15; Logic.tutorial(tt, false); assert(tt.tutorial == 2)
+tt.throws = 2; Logic.tutorial(tt, true); assert(tt.tutorial == 2)
+tt.cash = 60; assert(Logic.buy(tt, "trainer")); Logic.tutorial(tt, false); assert(tt.tutorial == 3)
+assert(Logic.sanitize(tt).tutorial == 3)
+tt.power = 30; Logic.tutorial(tt, false); assert(tt.tutorial == 4); Logic.tutorial(tt, true); assert(tt.tutorial == 5)
+assert(Logic.zoneAt(Logic.distance(30, 0.9)) == 2)
+tt.power = Logic.rebootPower(tt); assert(Logic.reboot(tt)); Logic.tutorial(tt, false); assert(tt.tutorial == 5)
+assert(Logic.sanitize({ throws = 3 }).tutorial == 5 and Logic.sanitize({ throws = 0 }).tutorial == 0 and Logic.sanitize({ throws = 1, tutorial = 99 }).tutorial == 5)
 -- index rewards
 local ix = Logic.newState(); Logic.add(ix, 1, 1)
 local pay = Logic.income(ix)
